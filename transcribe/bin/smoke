@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+#
+# Starts a built image with the JSON logs of production, waits for its health check, sends an
+# upload that is no audio, which must be refused before Gemini is involved, and checks that every
+# line of the log is a JSON log line and none comes from an access log, then removes the
+# container. CI runs it after every build; locally it needs Docker.
+#
+# Usage: bin/smoke <image>
+#        SMOKE_PORT=19040 bin/smoke <image>    another port on 127.0.0.1, by default 18040
+
+set -euo pipefail
+
+readonly image="${1:-}"
+readonly port="${SMOKE_PORT:-18040}"
+readonly base="http://127.0.0.1:${port}"
+readonly health_seconds=60
+
+container=""
+work_dir=""
+failed=0
+
+cleanup() {
+    if [[ -n "${container}" ]]; then
+        if [[ "${failed}" == 1 ]]; then
+            docker logs "${container}" >&2 || true
+        fi
+        docker rm -f "${container}" >/dev/null 2>&1 || true
+    fi
+    if [[ -n "${work_dir}" ]]; then
+        rm -rf "${work_dir}"
+    fi
+}
+trap cleanup EXIT
+
+fail() {
+    failed=1
+    echo "smoke: $1" >&2
+    exit 1
+}
+
+[[ -n "${image}" ]] || { echo "Usage: bin/smoke <image>" >&2; exit 2; }
+work_dir="$(mktemp -d)"
+api_key="$(openssl rand -hex 32)"
+
+container="$(docker run -d --init -p "127.0.0.1:${port}:8040" \
+    -e "API_KEYS=${api_key}" -e "GEMINI_API_KEY=smoke-test-key-that-is-never-used" \
+    -e LOG_FORMAT=json "${image}")"
+
+seconds=0
+until curl -fsS -o "${work_dir}/health.json" "${base}/health" 2>/dev/null; do
+    if [[ "$(docker inspect -f '{{.State.Running}}' "${container}")" != "true" ]]; then
+        fail "the container stopped before it became healthy."
+    fi
+    seconds=$((seconds + 1))
+    ((seconds <= health_seconds)) || fail "/health did not answer within ${health_seconds} seconds."
+    sleep 1
+done
+grep -q '"ffmpeg":"[^"]' "${work_dir}/health.json" || fail "/health names no ffmpeg version."
+
+printf 'This is no recording.' >"${work_dir}/upload.txt"
+status="$(curl -sS -o /dev/null -w '%{http_code}' -X POST -T "${work_dir}/upload.txt" \
+    -H "Authorization: Bearer ${api_key}" "${base}/v1/transcriptions")"
+[[ "${status}" == "415" ]] || fail "POST /v1/transcriptions with a text file answered ${status}, not 415."
+
+docker logs "${container}" >"${work_dir}/log" 2>&1
+python3 - "${work_dir}/log" <<'PYTHON' || fail "the log holds a line that is no JSON log line."
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as log:
+    for number, line in enumerate(log, start=1):
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except ValueError:
+            record = None
+        if not isinstance(record, dict) or not {"time", "level", "logger", "msg"} <= set(record):
+            sys.exit(f"line {number} is no JSON log line: {line.strip()[:300]}")
+        if " HTTP/1." in str(record["msg"]):
+            sys.exit(f"line {number} comes from an access log: {line.strip()[:300]}")
+PYTHON
+
+[[ "$(docker exec "${container}" id -u)" != "0" ]] || fail "the container runs as root."
+[[ "$(docker exec "${container}" stat -c %u /data)" == "$(docker exec "${container}" id -u)" ]] ||
+    fail "/data does not belong to the user of the service."
+echo "smoke: passed (${image})"

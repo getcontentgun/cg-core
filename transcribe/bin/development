@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+#
+# Starts the service for local testing, after checking what the app would otherwise fail on: the
+# virtualenv, the dependencies, .env, ffmpeg, the keys and the tenants, and a free port. Runs
+# uvicorn in the foreground, so Ctrl-C stops it.
+#
+# Usage: bin/development [extra uvicorn arguments]
+#        bin/development --check          # run the checks only
+#        HOST=0.0.0.0 PORT=8041 RELOAD=0 bin/development
+
+set -euo pipefail
+
+readonly script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly project_dir="$(dirname "${script_dir}")"
+readonly venv_dir="${project_dir}/.venv"
+readonly python="${venv_dir}/bin/python"
+readonly host="${HOST:-127.0.0.1}"
+readonly port="${PORT:-8040}"
+readonly reload="${RELOAD:-1}"
+
+checks_only=0
+if [[ "${1:-}" == "--check" ]]; then
+    checks_only=1
+    shift
+fi
+
+cd "${project_dir}"
+
+report() {
+    printf '  %-10s %s\n' "$1" "$2"
+}
+
+fail() {
+    echo "${1}" >&2
+    shift
+    for line in "$@"; do
+        echo "    ${line}" >&2
+    done
+    exit 1
+}
+
+echo "contentgun-transcribe"
+
+if [[ ! -x "${python}" ]]; then
+    fail "No virtualenv at ${venv_dir}." \
+        "python3 -m venv .venv" \
+        ".venv/bin/pip install -r requirements-dev.txt"
+fi
+report "python" "$("${python}" -c 'import platform; print(platform.python_version())')"
+
+missing="$("${python}" - <<'PY'
+import importlib.util
+
+names = ("fastapi", "uvicorn", "pydantic_settings", "httpx")
+print(" ".join(name for name in names if importlib.util.find_spec(name) is None))
+PY
+)"
+if [[ -n "${missing}" ]]; then
+    fail "Missing dependencies: ${missing}." ".venv/bin/pip install -r requirements-dev.txt"
+fi
+
+if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
+    fail "ffmpeg and ffprobe are not on the PATH." "brew install ffmpeg"
+fi
+report "ffmpeg" "$(ffmpeg -version | sed -n '1s/^ffmpeg version \([^ ]*\).*/\1/p')"
+
+if [[ ! -f "${project_dir}/.env" ]]; then
+    fail ".env is missing." \
+        "cp .env.example .env" \
+        "then set GEMINI_API_KEY, and API_KEYS to the result of: openssl rand -hex 32"
+fi
+
+if ! state="$("${python}" - <<'PY'
+import sys
+
+from app.config import settings
+from app.main import _check
+from app.tenants import Tenants
+
+try:
+    _check(settings, None)
+    tenants = Tenants(
+        tenants_file=settings.tenants_file,
+        api_keys=settings.api_key_list,
+        internal_key=settings.internal_key,
+    )
+except RuntimeError as error:
+    sys.exit(str(error))
+print(f"{', '.join(tenants.names)}; transcription on for {', '.join(tenants.enabled) or 'none'}")
+print("on" if tenants.internal_key else "off")
+print(settings.data_dir)
+PY
+)"; then
+    exit 1
+fi
+report "tenants" "$(sed -n '1p' <<<"${state}")"
+report "signed" "URLs $(sed -n '2p' <<<"${state}")"
+report "data" "$(sed -n '3p' <<<"${state}")"
+
+if command -v lsof >/dev/null 2>&1; then
+    listeners="$(lsof -ti "tcp:${port}" -sTCP:LISTEN || true)"
+    if [[ -n "${listeners}" ]]; then
+        fail "Port ${port} is already in use by PID $(echo "${listeners}" | tr '\n' ' ')." \
+            "Stop that process, or use another port: PORT=8041 bin/development"
+    fi
+fi
+report "port" "${port} free"
+
+echo
+report "service" "http://${host}:${port}"
+report "tests" "bin/test"
+echo
+
+if [[ "${checks_only}" -eq 1 ]]; then
+    exit 0
+fi
+
+uvicorn_args=(--factory app.main:create_app --host "${host}" --port "${port}")
+if [[ "${reload}" != "0" ]]; then
+    uvicorn_args+=(--reload --reload-dir "${project_dir}/app")
+fi
+
+exec "${python}" -m uvicorn "${uvicorn_args[@]}" "$@"

@@ -1,0 +1,14 @@
+.venv/
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+/*.png
+/carousel/
+.DS_Store
+HANDOVER.md
+PLAN.md
+/tenants.toml
+/spikes/
+/Claude outputs/

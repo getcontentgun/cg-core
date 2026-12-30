@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+#
+# Releases a version of all four services: sets it in every file that names it, runs bin/test,
+# commits, pushes main, tags vX.Y.Z and follows the workflow ci until the four images are in GHCR.
+# Asks once before it starts, and at the end whether to deploy with bin/deploy of cg-infra.
+#
+# Usage: bin/release [X.Y.Z]    without a version, the next minor one
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+readonly python_files=(
+    assets/app/__init__.py mcp/version.py publish/app/__init__.py transcribe/app/__init__.py
+)
+readonly health_page="assets/docs/health.md"
+readonly version_files=("${python_files[@]}" "${health_page}")
+readonly deploy="../cg-infra/bin/deploy"
+
+fail() {
+    echo "release: $*" >&2
+    exit 1
+}
+
+confirm() {
+    local answer
+    while true; do
+        read -r -p "$1 [Y/n]: " answer || return 1
+        case "${answer:-Y}" in
+            y | Y) return 0 ;;
+            n | N) return 1 ;;
+        esac
+    done
+}
+
+command -v gh >/dev/null || fail "needs the GitHub CLI, gh."
+
+[[ "$(git branch --show-current)" == main ]] || fail "releases are made from main."
+git fetch --quiet origin main --tags
+[[ -z "$(git rev-list HEAD..origin/main)" ]] || fail "main is behind origin/main. Pull first."
+
+dirty="$(git status --porcelain --untracked-files=no | cut -c4-)"
+for file in ${dirty}; do
+    case " ${version_files[*]} " in
+        *" ${file} "*) ;;
+        *) fail "${file} has uncommitted changes. Commit or discard them first." ;;
+    esac
+done
+
+current="$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' "${python_files[0]}")"
+latest="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' | sed 's/^v//' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)"
+version="${1:-}"
+if [[ -z "${version}" ]]; then
+    if [[ "${current}" != "${latest}" ]]; then
+        version="${current}"
+    else
+        IFS=. read -r major minor _ <<<"${latest}"
+        version="${major}.$((minor + 1)).0"
+    fi
+fi
+[[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "${version} is not a version of the form X.Y.Z."
+git rev-parse -q --verify "refs/tags/v${version}" >/dev/null && fail "the tag v${version} exists already."
+
+echo "Version in the code: ${current}"
+echo "Latest release:      ${latest:-none}"
+echo "A release runs the tests, pushes main and the tag v${version}, and publishes four images."
+confirm "Release ${version}?" || exit 0
+
+perl -pi -e "s/^__version__ = \".*\"\$/__version__ = \"${version}\"/" "${python_files[@]}"
+perl -pi -e "s/\"version\": \"[0-9]+\.[0-9]+\.[0-9]+\"/\"version\": \"${version}\"/" "${health_page}"
+for file in "${version_files[@]}"; do
+    grep -qF "\"${version}\"" "${file}" || fail "could not set the version in ${file}."
+done
+
+echo
+bin/test || fail "bin/test failed. The version files keep ${version}; fix the findings and run bin/release ${version} again."
+
+echo
+if [[ -n "$(git status --porcelain --untracked-files=no -- "${version_files[@]}")" ]]; then
+    git --no-pager diff --stat -- "${version_files[@]}"
+    git commit --quiet -m "chore: release ${version}" -- "${version_files[@]}"
+fi
+git push --quiet origin main
+git tag "v${version}"
+if ! git push --quiet origin "v${version}"; then
+    git tag -d "v${version}" >/dev/null
+    fail "could not push the tag v${version}. Run bin/release ${version} again."
+fi
+
+echo "Waiting for the workflow ci of v${version}..."
+run=""
+for _ in $(seq 1 20); do
+    run="$(gh run list --workflow ci.yml --branch "v${version}" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+    [[ -n "${run}" ]] && break
+    sleep 3
+done
+[[ -n "${run}" ]] || fail "no run of ci for v${version} showed up. Check the Actions tab."
+gh run watch "${run}" --exit-status --interval 10 || fail "the release of v${version} failed: gh run view ${run} --log-failed"
+
+echo
+echo "Released ${version}: ghcr.io/getcontentgun/{assets,mcp,publish,transcribe}:${version}."
+[[ -x "${deploy}" ]] || exit 0
+if confirm "Deploy it now?"; then
+    exec "${deploy}" "${version}"
+fi
+echo "Deploy it later from cg-infra: bin/deploy ${version}"

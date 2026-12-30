@@ -1,0 +1,98 @@
+# Fixed, or compose names the project after the folder and the storage starts with an empty volume.
+name: contentgun-assets
+
+services:
+  assets:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: contentgun-assets:dev
+    ports:
+      - "127.0.0.1:${PORT:-8010}:8010"
+    env_file: .env
+    environment:
+      # Blank, or env_file would pass on paths of the host from .env.
+      BUNDLES_DIR: ""
+      TENANTS_FILE: ""
+      # 127.0.0.1 is the container itself; the storage of the profile below is "storage".
+      S3_ENDPOINT: ${S3_ENDPOINT_IN_COMPOSE:-${S3_ENDPOINT:-}}
+      # Here, so that a value exported in the shell, such as the address of a tunnel, wins over
+      # the line in .env.
+      PUBLIC_FILES_URL: ${PUBLIC_FILES_URL:-}
+      LOG_FORMAT: ${LOG_FORMAT:-}
+    volumes:
+      - ./bundles:/app/bundles:ro
+    init: true
+    shm_size: 1gb
+
+  storage:
+    image: rustfs/rustfs:1.0.6
+    profiles: ["storage"]
+    ports:
+      - "127.0.0.1:${STORAGE_PORT:-9010}:9000"
+      - "127.0.0.1:${STORAGE_CONSOLE_PORT:-9011}:9001"
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-contentgun}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-contentgun-dev-secret}
+      RUSTFS_ADDRESS: "0.0.0.0:9000"
+      RUSTFS_CONSOLE_ADDRESS: "0.0.0.0:9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+    volumes:
+      - storage:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mcp:
+    build:
+      context: ../mcp
+      dockerfile: Dockerfile
+    image: contentgun-mcp:dev
+    profiles: ["remote"]
+    # Named one by one instead of env_file: the server needs neither API_KEYS nor the keys of
+    # the bucket. Compose takes the values from the shell, then from .env.
+    environment:
+      MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:-${PUBLIC_FILES_URL:-}}
+      MCP_SECRET: ${MCP_SECRET:-}
+      ASSETS_BASE_URL: http://assets:8010
+      INTERNAL_KEY: ${INTERNAL_KEY:-}
+      MCP_EMAILS: ${MCP_EMAILS:-}
+      MCP_MAIL: ${MCP_MAIL:-console}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_SECURITY: ${SMTP_SECURITY:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MCP_SESSIONS_AFTER: ${MCP_SESSIONS_AFTER:-}
+      MCP_ACCESS_MINUTES: ${MCP_ACCESS_MINUTES:-}
+      MCP_REDIRECT_URIS: ${MCP_REDIRECT_URIS:-}
+      TRANSCRIBE_BASE_URL: ${TRANSCRIBE_BASE_URL:-}
+      TRANSCRIBE_INTERNAL_KEY: ${TRANSCRIBE_INTERNAL_KEY:-}
+      PUBLISH_BASE_URL: ${PUBLISH_BASE_URL:-}
+      PUBLISH_INTERNAL_KEY: ${PUBLISH_INTERNAL_KEY:-}
+      LOG_FORMAT: ${LOG_FORMAT:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      assets:
+        condition: service_healthy
+    init: true
+
+  gateway:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    profiles: ["remote"]
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8030}:8080"
+    volumes:
+      - ./docker/gateway.Caddyfile:/etc/caddy/Caddyfile:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - assets
+      - mcp
+
+volumes:
+  storage:

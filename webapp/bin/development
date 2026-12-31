@@ -4,7 +4,10 @@
 # fail on: the virtualenv, the packages, .env, the settings, the database, and free ports. Vite
 # serves the frontend and hands /api on to the service. Both run until Ctrl-C.
 #
+# With --live only the frontend starts and shows the data of the deployed web app, read-only.
+#
 # Usage: bin/development [extra uvicorn arguments]
+#        bin/development --live           # the frontend with live data; LIVE_URL is another address
 #        bin/development --check          # run the checks only
 #        PORT=8061 FRONTEND_PORT=5174 RELOAD=0 bin/development
 
@@ -19,12 +22,14 @@ readonly host="${HOST:-127.0.0.1}"
 readonly port="${PORT:-8060}"
 readonly frontend_port="${FRONTEND_PORT:-5173}"
 readonly reload="${RELOAD:-1}"
+readonly live_url="${LIVE_URL:-https://app.contentgun.de}"
 
 checks_only=0
-if [[ "${1:-}" == "--check" ]]; then
-    checks_only=1
+live=0
+while [[ "${1:-}" == "--check" || "${1:-}" == "--live" ]]; do
+    if [[ "$1" == "--check" ]]; then checks_only=1; else live=1; fi
     shift
-fi
+done
 
 cd "${project_dir}"
 
@@ -41,7 +46,41 @@ fail() {
     exit 1
 }
 
+check_node() {
+    if ! command -v npm >/dev/null 2>&1; then
+        fail "Node.js is missing. The frontend needs version 24 or newer."
+    fi
+    report "node" "$(node -p process.versions.node)"
+    if [[ ! -x "frontend/${vite}" ]]; then
+        fail "The packages of the frontend are missing." "npm --prefix frontend ci --ignore-scripts"
+    fi
+}
+
+check_port() {
+    local listeners=""
+    if command -v lsof >/dev/null 2>&1; then
+        listeners="$(lsof -ti "tcp:$1" -sTCP:LISTEN || true)"
+    fi
+    if [[ -n "${listeners}" ]]; then
+        fail "Port $1 is already in use by PID $(echo "${listeners}" | tr '\n' ' ')." \
+            "Stop that process, or use another port: $2 bin/development"
+    fi
+}
+
 echo "contentgun-webapp"
+
+if [[ "${live}" -eq 1 ]]; then
+    check_node
+    check_port "${frontend_port}" "FRONTEND_PORT=5174"
+    report "data" "${live_url}, read-only"
+    report "web app" "http://127.0.0.1:${frontend_port}"
+    echo
+    if [[ "${checks_only}" -eq 1 ]]; then
+        exit 0
+    fi
+    cd frontend
+    exec env LIVE="${live_url}" "${vite}" --port "${frontend_port}" --clearScreen false
+fi
 
 if [[ ! -x "${python}" ]]; then
     fail "No virtualenv at ${venv_dir}." \
@@ -61,13 +100,7 @@ if [[ -n "${missing}" ]]; then
     fail "Missing dependencies: ${missing}." ".venv/bin/pip install -r requirements-dev.txt"
 fi
 
-if ! command -v npm >/dev/null 2>&1; then
-    fail "Node.js is missing. The frontend needs version 24 or newer."
-fi
-report "node" "$(node -p process.versions.node)"
-if [[ ! -x "frontend/${vite}" ]]; then
-    fail "The packages of the frontend are missing." "npm --prefix frontend ci --ignore-scripts"
-fi
+check_node
 
 if [[ ! -f "${project_dir}/.env" ]]; then
     fail ".env is missing." \
@@ -106,16 +139,6 @@ report "assets" "$(sed -n '4p' <<<"${state}")"
 report "admins" "$(sed -n '5p' <<<"${state}")"
 report "mail" "$(sed -n '6p' <<<"${state}")"
 
-check_port() {
-    local listeners=""
-    if command -v lsof >/dev/null 2>&1; then
-        listeners="$(lsof -ti "tcp:$1" -sTCP:LISTEN || true)"
-    fi
-    if [[ -n "${listeners}" ]]; then
-        fail "Port $1 is already in use by PID $(echo "${listeners}" | tr '\n' ' ')." \
-            "Stop that process, or use another port: $2 bin/development"
-    fi
-}
 check_port "${port}" "PORT=8061"
 check_port "${frontend_port}" "FRONTEND_PORT=5174"
 report "ports" "${port} and ${frontend_port} free"

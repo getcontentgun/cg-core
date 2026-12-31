@@ -40,6 +40,12 @@ their pictures. The first tenants come from a file that is there already:
 .venv/bin/python -m app.admin import ../assets/tenants.toml
 ```
 
+To work on the user interface alone, `bin/development --live` starts only the frontend, with the data
+of `https://app.contentgun.de`; `LIVE_URL` names another web app. It needs neither the virtualenv nor
+`.env` nor `contentgun-assets`. The sign-in is the one of the live web app, with a code by mail.
+Every other change is refused before it leaves the computer, so nothing there can touch a customer.
+What the frontend expects of a new route only shows once the service with it is deployed.
+
 ## Signing in
 
 The addresses in `ADMIN_EMAILS` get in, and each of them manages every tenant. The users of a tenant

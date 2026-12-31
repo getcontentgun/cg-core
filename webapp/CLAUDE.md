@@ -67,7 +67,7 @@ So keep what the file looks like, and that there is one at all, out of every oth
 - **The file is replaced, never rewritten in place.** `mcp`, `publish` and `transcribe` read it whenever its stamp changes and would find half a file. The rename needs the right to write into the folder, not into the file. The mode has to be `644`: every container runs as another user.
 - **A key that `contentgun-assets` does not know stops it,** at a reload and at its next start. A new key goes into the file only once the deployed `assets` knows it.
 - **A locked tenant stays in the file.** `contentgun-assets` does not load while the bucket holds a bundle without its tenant. For the same reason `remove` only works once the bundles are gone.
-- **`[tenants.<name>]` starts a line.** `bin/onboard` in `contentgun-templates` looks for it with `grep`.
+- **`[tenants.<name>]` starts a line.** `bin/onboard` in `cg-infra` looks for it with `grep`.
 - **The agreed price is in `subscriptions`, the catalog in `plans`.** A price that changes in the catalog changes for nobody who has the plan. The website names the same prices, limits and modules in `plans.json` and `modules.json`, and both have to change together.
 - **The plan sets the modules once, when a tenant is added.** After that they are switched on their own, and `plan` only says where they differ.
 - **An API key is shown once and only after the change is stored.** The database has its hash. Never log a key, a hash or an address in full; `mask()` in `app/rules.py` is for the last. No address goes into a path either, because paths end up in logs: a user is removed with `POST …/users/remove`.

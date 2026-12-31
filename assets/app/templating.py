@@ -281,7 +281,7 @@ def _load_icons(bundle_dir: Path, bundle: str) -> dict[str, Path]:
         return {}
     if not _inside(folder, bundle_dir):
         raise RuntimeError(f"{folder}: The icons of bundle {bundle!r} lie outside the bundle.")
-    # Also here and not only in create_app(): bin/sync and bin/measure load bundles without it.
+    # Also here and not only in create_app(): bin/bundle in cg-infra loads bundles without it.
     verify_xml_parser()
     icons = {}
     for path in sorted(folder.iterdir()):

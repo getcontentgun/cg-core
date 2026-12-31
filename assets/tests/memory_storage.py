@@ -71,8 +71,8 @@ class MemoryStorage:
         return sorted(key for key in self.objects if key.startswith(prefix))
 
     def put_folder(self, prefix: str, folder: Path) -> None:
-        """Every file below folder under prefix, the way bin/sync of the templates repository
-        lays out a bundle."""
+        """Every file below folder under prefix, the way bin/bundle in cg-infra lays out a
+        bundle."""
         for path in sorted(folder.rglob("*")):
             if path.is_file():
                 key = f"{prefix}/{path.relative_to(folder).as_posix()}"

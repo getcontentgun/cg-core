@@ -140,11 +140,11 @@ tokens, the posts, the calendar URL and open links. What is out on the platforms
 a post is being published, it refuses and deletes nothing.
 
 It is the first of several steps, and "Deleting a tenant" in `docs/server-setup.md` of
-`cg-infra` has them all. Next, `bin/tenant remove` in `contentgun-templates` takes the
-tenant out of the tenants file and deletes its files, with the images and videos of its posts. Do
-not take it out by hand: `contentgun-assets` does not start while templates of it are left. Then
-`bin/backup --delete-older` in `cg-infra` deletes the older backups. Only the customer can
-revoke the token of Meta and end the access at LinkedIn.
+`cg-infra` has them all. Next, `bin/tenant remove` there takes the tenant out of the tenants file and
+deletes its files, with the images and videos of its posts. Do not take it out by hand:
+`contentgun-assets` does not start while templates of it are left. Then `bin/backup --delete-older`
+deletes the older backups. Only the customer can revoke the token of Meta and end the access at
+LinkedIn.
 
 `TOKEN_KEY` seals the tokens and is not in the database. Keep a copy of it, apart from the backups:
 with another key the service does not start, and every tenant has to be connected again. In a

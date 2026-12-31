@@ -145,7 +145,7 @@ services:
       BUNDLES_DIR: /tenants
     volumes:
       - /path/to/tenants.toml:/config/tenants.toml:ro
-      - /path/to/contentgun-templates/bundles:/tenants:ro
+      - /path/to/bundles:/tenants:ro
 ```
 
 ```

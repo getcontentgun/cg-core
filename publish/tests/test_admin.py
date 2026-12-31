@@ -307,10 +307,8 @@ def test_delete_shows_what_there_is_and_deletes_all_of_it(run_with_apps, config,
         "Note: the consent at LinkedIn is still there, its owner can end it. LinkedIn lets members "
         "do that in the settings of their account only.\n"
         'Next, see "Deleting a tenant" in docs/server-setup.md of cg-infra:\n'
-        "- bin/tenant remove acme in contentgun-templates takes it out of the tenants file and "
-        "deletes its files\n"
-        "- bin/backup --delete-older in cg-infra deletes the older backups, which still "
-        "have all of it\n"
+        "- bin/tenant remove acme takes it out of the tenants file and deletes its files\n"
+        "- bin/backup --delete-older deletes the older backups, which still have all of it\n"
     )
     assert not any(store.rows_of("acme").values())
     assert store.rows_of("studio")["posts"] == 1

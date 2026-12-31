@@ -185,8 +185,7 @@ def add(arguments: argparse.Namespace, config: Settings, store: Store) -> None:
         print(f"Added {name}.")
         _show_key(name, key)
     print(
-        f"Next: the bundles of {name} into bundles/{name}/ of contentgun-templates, bin/sync "
-        f"{name}, then bin/tenant restrict {name} <bundle>.\n"
+        f"Next, in cg-infra: bin/bundle push {name}, then bin/tenant restrict {name} <bundle>.\n"
         f"Until then {name} sees the built-in demo bundle as well."
     )
 
@@ -566,7 +565,7 @@ def _parser() -> argparse.ArgumentParser:
     command.description = (
         "Shows the tenant, asks for its name, and deletes all that is stored here. "
         "contentgun-assets refuses that while the bucket holds a bundle of the tenant, so "
-        "bin/tenant remove of contentgun-templates runs this command at the right time."
+        "bin/tenant remove of cg-infra runs this command at the right time."
     )
     command.add_argument("tenant")
     command.set_defaults(run=remove)

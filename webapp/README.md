@@ -133,8 +133,8 @@ What changes the tenants file shows the change and asks first; `--yes` skips the
 `company`, `billing` and `plans` change nothing that another service knows, so they do not ask.
 
 `remove` is one step of several: `contentgun-assets` refuses it while the bucket holds a bundle of
-the tenant. `bin/tenant remove` in `contentgun-templates` runs it at the right time, and "Deleting a
-tenant" in `docs/server-setup.md` of `cg-infra` has all steps.
+the tenant. `bin/tenant remove` in `cg-infra` runs it at the right time, and "Deleting a tenant" in
+`docs/server-setup.md` there has all steps.
 
 ## The tenants file
 

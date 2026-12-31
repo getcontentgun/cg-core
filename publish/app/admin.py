@@ -247,10 +247,8 @@ def delete(arguments: argparse.Namespace, config: Settings, tenants: Tenants, st
         _end_consent(grant, tokens, reason, config)
     print(
         'Next, see "Deleting a tenant" in docs/server-setup.md of cg-infra:\n'
-        f"- bin/tenant remove {tenant} in contentgun-templates takes it out of the tenants file "
-        "and deletes its files\n"
-        "- bin/backup --delete-older in cg-infra deletes the older backups, which still "
-        "have all of it"
+        f"- bin/tenant remove {tenant} takes it out of the tenants file and deletes its files\n"
+        "- bin/backup --delete-older deletes the older backups, which still have all of it"
     )
     store.compact()
 

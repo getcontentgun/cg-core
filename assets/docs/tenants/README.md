@@ -186,6 +186,3 @@ level down:
 - With `API_KEYS`: into `<BUNDLES_DIR>/default/`.
 - With a tenants file: into the folder of its tenant, `<BUNDLES_DIR>/<tenant>/`.
 - A `BUNDLES_DIR` that names `bundles/` of this repository is no longer needed: the built-in bundles load on their own. Leave it empty.
-
-The private bundle repository `contentgun-templates` already has this layout: its `bundles/` is a
-`BUNDLES_DIR` with a folder per tenant.

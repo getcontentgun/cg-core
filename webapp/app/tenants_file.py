@@ -170,8 +170,8 @@ def render(entries: Iterable[Entry]) -> bytes:
 
 
 def _table(entry: Entry) -> str:
-    """The table of a tenant. Its header starts a line, because bin/onboard in contentgun-templates
-    looks for it there. What json writes for a string, a list or true is TOML as well."""
+    """The table of a tenant. Its header starts a line, because bin/onboard in cg-infra looks for it
+    there. What json writes for a string, a list or true is TOML as well."""
     values: dict[str, object] = {"api_keys": entry.api_keys, "emails": entry.emails}
     if entry.domains:
         values["domains"] = entry.domains

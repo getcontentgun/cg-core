@@ -1,0 +1,241 @@
+"""What can be done with a tenant. The console and the API of the webapp call the same functions:
+each checks what it is given and returns the change. preview() shows what a change does, make()
+carries it out.
+
+What the other services have no use for, the plan, the company and the billing address, needs no
+make(): it goes straight into the store."""
+
+import hashlib
+import secrets
+from collections.abc import Collection, Mapping, Sequence
+from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
+
+from app.config import Settings
+from app.rules import DOMAIN, NAME, NAME_RULE, is_address, normalize
+from app.store import (
+    API,
+    MODULES,
+    MONTH,
+    OWNER,
+    PERIODS,
+    PUBLISH,
+    TRANSCRIBE,
+    BillingAddress,
+    Change,
+    Plan,
+    Store,
+    Subscription,
+    Tenant,
+    User,
+)
+from app.tenants_file import Preview, TenantsFile
+
+LOCAL_ZONE = ZoneInfo("Europe/Berlin")
+ACTIVE = "active"
+LOCKED = "locked"
+NO_BUNDLE = "no bundle"
+BILLING_FIELDS = ("company", "addition", "street", "zip", "city", "country", "vat_id", "email")
+
+
+def preview(change: Change, store: Store, config: Settings) -> Preview:
+    return TenantsFile(store, config).preview(change)
+
+
+def make(change: Change, store: Store, config: Settings) -> None:
+    """Carries out a change that the other services have to learn about, or changes nothing."""
+    TenantsFile(store, config).make(change)
+
+
+def status_of(tenant: Tenant) -> str:
+    """Whether a tenant can work: one without a bundle of its own sees the built-in demo."""
+    if tenant.locked_at is not None:
+        return LOCKED
+    return ACTIVE if tenant.brands else NO_BUNDLE
+
+
+def new_key() -> tuple[str, str]:
+    """An API key and its hash. Only the hash is ever stored."""
+    key = secrets.token_hex(32)
+    return key, f"sha256:{hashlib.sha256(key.encode('utf-8')).hexdigest()}"
+
+
+def local_day(seconds: float) -> str:
+    """The day of a time where ContentGun's customers are, as YYYY-MM-DD."""
+    return str(datetime.fromtimestamp(seconds, UTC).astimezone(LOCAL_ZONE).date())
+
+
+def checked_name(name: str) -> str:
+    if not NAME.fullmatch(name):
+        raise RuntimeError(f"{name!r} is no valid name: it must use {NAME_RULE}.")
+    return name
+
+
+def checked_address(address: str) -> str:
+    address = normalize(address)
+    if not is_address(address):
+        raise RuntimeError(f"{address!r} is no mail address such as team@acme.example.")
+    return address
+
+
+def checked_domain(domain: str) -> str:
+    domain = normalize(domain)
+    if not DOMAIN.fullmatch(domain):
+        raise RuntimeError(
+            f"{domain!r} is no domain name such as acme.example. Give the name alone, without @, "
+            "and a name with non-ASCII letters in its xn-- form."
+        )
+    return domain
+
+
+def checked_day(day: str) -> str:
+    try:
+        return str(date.fromisoformat(day.strip()))
+    except ValueError:
+        raise RuntimeError(f"{day!r} is no day such as 2027-01-31.") from None
+
+
+def agreed(
+    plan: Plan,
+    before: Subscription | None = None,
+    *,
+    today: str,
+    period: str | None = None,
+    price_cents: int | None = None,
+    starts_on: str | None = None,
+    free_months: int | None = None,
+    ends_on: str | None = None,
+) -> Subscription:
+    """The plan of a tenant with what was agreed. What is not given stays as it was, as long as the
+    tenant keeps the plan. A new plan starts today, is paid by the month, and has the price that the
+    catalog has now. An empty ends_on takes the end away."""
+    if before is None or before.plan != plan.name:
+        before = Subscription(plan.name, MONTH, plan.price_month_cents, today, 0, None)
+    period = period or before.period
+    if period not in PERIODS:
+        raise RuntimeError(f"A plan is paid by {' or '.join(PERIODS)}, not by {period!r}.")
+    if price_cents is None:
+        kept = period == before.period
+        price_cents = before.price_cents if kept else plan.price_cents(period)
+    if free_months is None:
+        free_months = before.free_months
+    if price_cents < 0 or free_months < 0:
+        raise RuntimeError("Neither the price nor the free months can be less than 0.")
+    starts_on = checked_day(starts_on) if starts_on else before.starts_on
+    if ends_on is None:
+        ends_on = before.ends_on
+    ends_on = checked_day(ends_on) if ends_on else None
+    if ends_on is not None and ends_on < starts_on:
+        raise RuntimeError(f"The plan cannot end on {ends_on}: it starts on {starts_on}.")
+    return Subscription(plan.name, period, price_cents, starts_on, free_months, ends_on)
+
+
+def add(
+    name: str,
+    *,
+    now: int,
+    company: str = "",
+    emails: Sequence[str] = (),
+    owner_name: str = "",
+    modules: Collection[str] = (),
+    key_hash: str | None = None,
+    subscription: Subscription | None = None,
+) -> Change:
+    """A new tenant. It sees every bundle until it is restricted to its own. owner_name is the name
+    of the first address."""
+    addresses = dict.fromkeys(checked_address(email) for email in emails)
+    tenant = Tenant(
+        name=checked_name(name),
+        company=company.strip(),
+        transcribe=TRANSCRIBE in modules,
+        publish=PUBLISH in modules,
+        api=API in modules,
+        default_template=None,
+        locked_at=None,
+        created_at=now,
+        users=tuple(
+            User(address, "" if position else owner_name.strip(), OWNER, now)
+            for position, address in enumerate(addresses)
+        ),
+        api_keys=() if key_hash is None else (key_hash,),
+        subscription=subscription,
+    )
+    return lambda store: store.add_tenant(tenant)
+
+
+def restrict(tenant: str, bundles: Sequence[str], default_template: str | None = None) -> Change:
+    """The bundles a tenant sees, every one of them, and its default template, by default the card
+    of the first bundle."""
+    if not bundles:
+        raise RuntimeError("Name at least one bundle.")
+    bundles = tuple(dict.fromkeys(checked_name(bundle) for bundle in bundles))
+    default_template = default_template or f"{bundles[0]}/card"
+    bundle, _, template = default_template.partition("/")
+    if not (NAME.fullmatch(bundle) and NAME.fullmatch(template)):
+        raise RuntimeError(f"{default_template!r} is no template id such as {bundles[0]}/card.")
+    if bundle not in bundles:
+        raise RuntimeError(
+            f"The default template {default_template} is in none of the bundles "
+            f"{', '.join(bundles)}."
+        )
+    return lambda store: store.restrict(tenant, bundles, default_template)
+
+
+def add_user(tenant: str, email: str, *, now: int, name: str = "") -> Change:
+    """A user who may sign in. One that the tenant has already only gets the name."""
+    user = User(checked_address(email), name.strip(), OWNER, now)
+    return lambda store: store.add_user(tenant, user)
+
+
+def remove_user(tenant: str, email: str) -> Change:
+    address = normalize(email)
+    return lambda store: store.remove_user(tenant, address)
+
+
+def add_domain(tenant: str, domain: str) -> Change:
+    """A domain whose every address may sign in through claude.ai, except those of other tenants."""
+    domain = checked_domain(domain)
+    return lambda store: store.add_domain(tenant, domain)
+
+
+def remove_domain(tenant: str, domain: str) -> Change:
+    domain = normalize(domain)
+    return lambda store: store.remove_domain(tenant, domain)
+
+
+def switch(tenant: str, module: str, on: bool) -> Change:
+    if module not in MODULES:
+        raise RuntimeError(f"There is no module {module!r}, only {', '.join(MODULES)}.")
+    return lambda store: store.switch(tenant, module, on)
+
+
+def replace_keys(tenant: str, key_hash: str, *, now: int) -> Change:
+    return lambda store: store.replace_keys(tenant, key_hash, now)
+
+
+def lock(tenant: str, *, now: int) -> Change:
+    """Keeps everybody of a tenant out. All that is stored about it stays."""
+    return lambda store: store.lock(tenant, now)
+
+
+def unlock(tenant: str) -> Change:
+    return lambda store: store.unlock(tenant)
+
+
+def remove(tenant: str) -> Change:
+    """Deletes a tenant from the database and the file. contentgun-assets refuses that as long as
+    the bucket holds a bundle of it."""
+    return lambda store: store.remove_tenant(tenant)
+
+
+def billing_address(
+    before: BillingAddress | None, changes: Mapping[str, str], *, now: int, by: str
+) -> BillingAddress:
+    """The billing address of a tenant after a change of some of its fields."""
+    values = {
+        field: changes.get(field, "" if before is None else getattr(before, field)).strip()
+        for field in BILLING_FIELDS
+    }
+    if values["email"]:
+        values["email"] = checked_address(values["email"])
+    return BillingAddress(**values, changed_at=now, changed_by=by)

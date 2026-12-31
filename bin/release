@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Releases a version of all four services: sets it in every file that names it, runs bin/test,
-# commits, pushes main, tags vX.Y.Z and follows the workflow ci until the four images are in GHCR.
+# Releases a version of all five services: sets it in every file that names it, runs bin/test,
+# commits, pushes main, tags vX.Y.Z and follows the workflow ci until the five images are in GHCR.
 # Asks once before it starts, and at the end whether to deploy with bin/deploy of cg-infra.
 #
 # Usage: bin/release [X.Y.Z]    without a version, the next minor one
@@ -12,6 +12,7 @@ cd "$(dirname "$0")/.."
 
 readonly python_files=(
     assets/app/__init__.py mcp/version.py publish/app/__init__.py transcribe/app/__init__.py
+    webapp/app/__init__.py
 )
 readonly health_page="assets/docs/health.md"
 readonly version_files=("${python_files[@]}" "${health_page}")
@@ -63,7 +64,7 @@ git rev-parse -q --verify "refs/tags/v${version}" >/dev/null && fail "the tag v$
 
 echo "Version in the code: ${current}"
 echo "Latest release:      ${latest:-none}"
-echo "A release runs the tests, pushes main and the tag v${version}, and publishes four images."
+echo "A release runs the tests, pushes main and the tag v${version}, and publishes five images."
 confirm "Release ${version}?" || exit 0
 
 perl -pi -e "s/^__version__ = \".*\"\$/__version__ = \"${version}\"/" "${python_files[@]}"
@@ -98,7 +99,7 @@ done
 gh run watch "${run}" --exit-status --interval 10 || fail "the release of v${version} failed: gh run view ${run} --log-failed"
 
 echo
-echo "Released ${version}: ghcr.io/getcontentgun/{assets,mcp,publish,transcribe}:${version}."
+echo "Released ${version}: ghcr.io/getcontentgun/{assets,mcp,publish,transcribe,webapp}:${version}."
 [[ -x "${deploy}" ]] || exit 0
 if confirm "Deploy it now?"; then
     exec "${deploy}" "${version}"

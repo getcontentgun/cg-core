@@ -1,0 +1,22 @@
+# contentgun-webapp writes this file from its database. Change the tenants there: a change here is
+# not taken over, and it stops the next one made there.
+
+[tenants.acme]
+api_keys = ["sha256:afacab3575137afa4e00d9cbcafcb14c9ae25f779d964eb0ea5b2c4eb5dfd163"]
+emails = ["team@acme.example", "max@acme.example"]
+domains = ["acme.example", "events.acme.example"]
+transcribe = true
+publish = true
+bundles = ["acme", "acme-events"]
+default_template = "acme/card"
+
+[tenants.studio]
+api_keys = []
+emails = ["team@studio.example"]
+publish = true
+
+[tenants.solo]
+api_keys = []
+emails = []
+bundles = ["solo"]
+default_template = "solo/card"

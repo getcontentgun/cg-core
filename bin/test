@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# Runs bin/test of assets, publish and transcribe, one after another, and names the ones that
-# failed. The tests of mcp are among those of assets.
+# Runs bin/test of assets, publish, transcribe and webapp, one after another, and names the ones
+# that failed. The tests of mcp are among those of assets.
 #
 # Usage: bin/test                 # linters and tests of all services
-#        bin/test --lint          # every argument goes to all three
+#        bin/test --lint          # every argument goes to all four
 #
 # To pick single tests, run bin/test of the service: pytest fails where nothing matches.
 
@@ -14,7 +14,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
 failed=()
-for service in assets publish transcribe; do
+for service in assets publish transcribe webapp; do
     echo
     echo "##### ${service} #####"
     "${service}/bin/test" "$@" || failed+=("${service}")
@@ -25,4 +25,4 @@ if [[ "${#failed[@]}" -gt 0 ]]; then
     echo "bin/test failed in: ${failed[*]}" >&2
     exit 1
 fi
-echo "assets, publish and transcribe passed."
+echo "assets, publish, transcribe and webapp passed."

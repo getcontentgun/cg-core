@@ -6,18 +6,20 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = ROOT.parent
 WORKFLOW = (REPOSITORY / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-IMAGES = ("assets", "mcp", "publish", "transcribe")
+IMAGES = ("assets", "mcp", "publish", "transcribe", "webapp")
 SMOKE_TESTS = {
     "assets": "assets/bin/smoke assets",
     "mcp": "assets/bin/smoke mcp",
     "publish": "publish/bin/smoke",
     "transcribe": "transcribe/bin/smoke",
+    "webapp": "webapp/bin/smoke",
 }
 VERSION_FILES = (
     "assets/app/__init__.py",
     "mcp/version.py",
     "publish/app/__init__.py",
     "transcribe/app/__init__.py",
+    "webapp/app/__init__.py",
 )
 
 
@@ -39,7 +41,7 @@ def test_the_tests_run_in_the_playwright_image_of_the_pin():
     assert image.group(1) == pin.group(1)
 
 
-@pytest.mark.parametrize("name", ["publish", "transcribe"])
+@pytest.mark.parametrize("name", ["publish", "transcribe", "webapp"])
 def test_the_other_tests_run_in_the_base_image_of_their_service(name):
     dockerfile = (REPOSITORY / name / "Dockerfile").read_text(encoding="utf-8")
     base = re.search(r"^FROM (\S+)$", dockerfile, re.M)
@@ -49,7 +51,7 @@ def test_the_other_tests_run_in_the_base_image_of_their_service(name):
     assert image.group(1) == base.group(1)
 
 
-@pytest.mark.parametrize("name", ["assets", "publish", "transcribe"])
+@pytest.mark.parametrize("name", ["assets", "publish", "transcribe", "webapp"])
 def test_every_test_job_runs_in_the_folder_of_its_service(name):
     assert re.search(rf"^        working-directory: {name}$", job(f"test-{name}"), re.M)
 
@@ -88,7 +90,7 @@ def test_only_the_release_writes_packages():
 def test_the_release_runs_on_tags_after_every_test_job():
     release = job("release")
     tests = re.findall(r"^  (test-\S+):$", WORKFLOW, re.M)
-    assert tests == ["test-assets", "test-publish", "test-transcribe"]
+    assert tests == ["test-assets", "test-publish", "test-transcribe", "test-webapp"]
     assert "if: github.ref_type == 'tag'" in release
     assert f"    needs: [{', '.join(tests)}]\n" in release
 

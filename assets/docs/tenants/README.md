@@ -49,6 +49,9 @@ default_template = "studio-cards/card"
 | `bundles` | no | The bundles the tenant may use, its own and built-in ones by name. Without the key it may use all of them |
 | `default_template` | no | The template id a request without `template` gets. Without the key, `DEFAULT_TEMPLATE` |
 
+In production, `contentgun-webapp` writes this file from its database, and nobody edits it by hand,
+see [its README](../../../webapp/README.md#the-tenants-file).
+
 Any other key stops the start, so a typo cannot silently drop a setting. `API_KEYS` has to be empty
 next to a tenants file: with both the service refuses to start, because it could not tell which
 tenant a key in `API_KEYS` belongs to.

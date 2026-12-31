@@ -1,0 +1,118 @@
+from email.utils import parseaddr
+from pathlib import Path
+from typing import Literal
+from urllib.parse import urlsplit
+
+from pydantic import Field, ValidationInfo, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.rules import is_address, normalize
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+MIN_INTERNAL_KEY_LENGTH = 32
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=ROOT_DIR / ".env", extra="ignore")
+
+    tenants_file: Path | None = None
+    assets_base_url: str = ""
+    internal_key: str = ""
+    data_dir: Path = ROOT_DIR / "data"
+    admin_emails: str = ""
+    mail: Literal["smtp", "console"] = "smtp"
+    mail_from: str = ""
+    smtp_host: str = ""
+    smtp_port: int | None = Field(default=None, gt=0, lt=65536)
+    smtp_security: Literal["starttls", "tls"] = "starttls"
+    smtp_user: str = ""
+    smtp_password: str = ""
+    log_format: Literal["text", "json"] = "text"
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def blank_means_default(cls, value: object, info: ValidationInfo) -> object:
+        # Compose and the test suite blank a variable this way; env_ignore_empty would fall back to
+        # the line in .env instead.
+        if isinstance(value, str) and not value.strip():
+            return cls.model_fields[info.field_name].default
+        return value
+
+    @field_validator("mail", "smtp_security", "log_format", mode="before")
+    @classmethod
+    def ignore_case(cls, value: object) -> object:
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("assets_base_url")
+    @classmethod
+    def without_slash(cls, value: str) -> str:
+        return value.strip().rstrip("/")
+
+    @field_validator("internal_key")
+    @classmethod
+    def without_spaces(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("tenants_file", "data_dir")
+    @classmethod
+    def anchor_path(cls, value: Path | None) -> Path | None:
+        if value is None:
+            return None
+        value = value.expanduser()
+        return value if value.is_absolute() else ROOT_DIR / value
+
+    @property
+    def admins(self) -> tuple[str, ...]:
+        """The addresses that manage every tenant."""
+        listed = (normalize(address) for address in self.admin_emails.split(","))
+        return tuple(dict.fromkeys(address for address in listed if address))
+
+
+def _check_address(name: str, value: str, example: str) -> None:
+    parts = urlsplit(value)
+    if parts.scheme not in ("http", "https") or not parts.netloc or parts.query or parts.fragment:
+        raise RuntimeError(f"{name} must be an http:// or https:// address such as {example}.")
+
+
+def _check_mail(config: Settings) -> None:
+    if config.mail == "console":
+        if config.smtp_host.strip():
+            raise RuntimeError(
+                "MAIL=console sends no mail, but SMTP_HOST is set. Leave SMTP_HOST empty or set "
+                "MAIL=smtp."
+            )
+        return
+    if not config.smtp_host.strip():
+        raise RuntimeError(
+            "SMTP_HOST must be set: the codes of the login go out by mail. For development, "
+            "MAIL=console writes them to the log instead."
+        )
+    if bool(config.smtp_user) != bool(config.smtp_password):
+        raise RuntimeError("SMTP_USER and SMTP_PASSWORD go together: set both or neither.")
+    if "@" not in parseaddr(config.mail_from)[1] or not config.mail_from.isprintable():
+        raise RuntimeError(
+            "MAIL_FROM must be a sender address, such as 'ContentGun <login@contentgun.de>'."
+        )
+
+
+def check(config: Settings) -> None:
+    """What the service and its admin commands cannot work without."""
+    if config.tenants_file is None:
+        raise RuntimeError("TENANTS_FILE must be set, to the file that contentgun-assets reads.")
+    if not config.tenants_file.parent.is_dir():
+        raise RuntimeError(f"{config.tenants_file}: TENANTS_FILE names a folder that is missing.")
+    if len(config.internal_key) < MIN_INTERNAL_KEY_LENGTH:
+        raise RuntimeError(
+            "INTERNAL_KEY must be set, to the one of contentgun-assets, which has at least "
+            f"{MIN_INTERNAL_KEY_LENGTH} characters."
+        )
+    _check_address("ASSETS_BASE_URL", config.assets_base_url, "http://assets:8010")
+    if not config.admins:
+        raise RuntimeError("ADMIN_EMAILS must name at least one address, separated by commas.")
+    for address in config.admins:
+        if not is_address(address):
+            raise RuntimeError(f"ADMIN_EMAILS names {address!r}, which is no mail address.")
+    _check_mail(config)
+
+
+settings = Settings()

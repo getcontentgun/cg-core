@@ -1,9 +1,9 @@
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
-import { useMatch } from "react-router";
+import { useMatch, useSearchParams } from "react-router";
 import { call } from "../api/client";
 import { useRemote } from "../api/hooks";
 import type { BrandView } from "../api/schema";
-import { spelledOut } from "../lib/templates";
+import { partsOf, spelledOut } from "../lib/templates";
 import { useSession } from "./session";
 
 interface Place {
@@ -35,6 +35,13 @@ export function useBrands(): Brands {
     throw new Error("Nobody has loaded the brands.");
   }
   return brands;
+}
+
+/** The one part of the templates that the address asks for, if the current brand has it. */
+export function useOnlyPart() {
+  const { current } = useBrands();
+  const [search] = useSearchParams();
+  return current && partsOf(current).find(({ id }) => id === search.get("only"));
 }
 
 function titled(brands: BrandView[], company: string): BrandView[] {

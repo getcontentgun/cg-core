@@ -1,14 +1,24 @@
-import { useState } from "react";
-import { Link } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router";
 import type { BrandView } from "../api/schema";
 import { commandOf, EXAMPLES, SETUPS, TOPICS } from "../lib/help";
 import { cardsOf, carouselPromptOf } from "../lib/templates";
 import { Choice } from "../ui/choice";
 import { Copyable, CopyButton, Prompt } from "../ui/copy";
-import { Loading, PageTitle, Problem, Section, usePartOfPage } from "../ui/layout";
+import { Loading, PageTitle, Problem, Section } from "../ui/layout";
 import { Picture } from "../ui/picture";
 import { useBrands } from "./brands";
 import { useSession } from "./session";
+
+/** Goes to the part of the page that the address names, also when a link names it again. */
+function usePartOfPage() {
+  const location = useLocation();
+  useEffect(() => {
+    const part = document.getElementById(location.hash.slice(1));
+    part?.scrollIntoView();
+    part?.focus({ preventScroll: true });
+  }, [location]);
+}
 
 /** Everything that somebody needs until their first card. The brands only add examples to it, so it
  * is there without them, too. */

@@ -4,7 +4,7 @@ import { TOPICS, type Topic } from "../lib/help";
 import { partsOf } from "../lib/templates";
 import { BrandSign } from "../ui/brand-sign";
 import { CustomersIcon, HelpIcon, SettingsIcon, TemplatesIcon } from "../ui/icons";
-import { useBrands } from "./brands";
+import { useBrands, useOnlyPart } from "./brands";
 import { isOwner, useSession } from "./session";
 
 export const ITEM =
@@ -41,10 +41,7 @@ export function Sidebar({ onCustomerPlace }: SidebarProps) {
       )}
       {me.tenant && (
         <>
-          <Item to="/templates" icon={<TemplatesIcon />} current={isAt("/templates")}>
-            Templates
-          </Item>
-          {isAt("/templates") && <TemplateItems />}
+          <TemplateItems open={isAt("/templates")} />
           <Item to="/help" icon={<HelpIcon />} current={isAt("/help")}>
             Hilfe
           </Item>
@@ -143,33 +140,50 @@ export function SubItem({ to, children }: { to: string; children: ReactNode }) {
   );
 }
 
-/** A part of a page. They all are on that one page, so none of them is the current one. */
-function PartItem({ to, children }: { to: string; children: ReactNode }) {
+interface PartItemProps {
+  to: string;
+  current?: boolean;
+  children: ReactNode;
+}
+
+/** The same for a part of a page, which has no path of its own. */
+function PartItem({ to, current, children }: PartItemProps) {
   return (
     <li>
-      <Link to={to} className={`${SUB_ITEM} wide:pl-11`}>
+      <Link
+        to={to}
+        aria-current={current ? "page" : undefined}
+        className={`${SUB_ITEM} ${CURRENT} wide:pl-11`}
+      >
         {children}
       </Link>
     </li>
   );
 }
 
-function TemplateItems() {
+/** All templates of the current brand, and below them each part alone. */
+function TemplateItems({ open }: { open: boolean }) {
   const { current } = useBrands();
-  if (!current) {
-    return null;
-  }
+  const only = useOnlyPart();
   return (
-    <SubMenu label="Templates">
-      {partsOf(current).map(({ id, title }) => (
-        <PartItem key={id} to={`/templates#${id}`}>
-          {title}
-        </PartItem>
-      ))}
-    </SubMenu>
+    <>
+      <Item to="/templates" icon={<TemplatesIcon />} current={open && !only}>
+        Templates
+      </Item>
+      {open && current && (
+        <SubMenu label="Templates">
+          {partsOf(current).map(({ id, title }) => (
+            <PartItem key={id} to={`/templates?only=${id}`} current={id === only?.id}>
+              {title}
+            </PartItem>
+          ))}
+        </SubMenu>
+      )}
+    </>
   );
 }
 
+/** They all are on one page, so none of them is the current one. */
 function HelpItems() {
   const { brands, hasApi } = useBrands();
   const there: Record<Topic, boolean> = {
@@ -191,9 +205,11 @@ function HelpItems() {
   );
 }
 
-/** Only for a customer with several of them. On a phone they belong to the templates. */
+/** Only for a customer with several of them. On a phone they belong to the templates. Another brand
+ * shows the same part of its templates. */
 function BrandItems({ atTemplates }: { atTemplates: boolean }) {
   const { brands = [], current } = useBrands();
+  const { search } = useLocation();
   if (brands.length < 2) {
     return null;
   }
@@ -207,7 +223,7 @@ function BrandItems({ atTemplates }: { atTemplates: boolean }) {
       {brands.map(({ name, title, colors }) => (
         <li key={name}>
           <Link
-            to={`/templates/${name}`}
+            to={`/templates/${name}${search}`}
             aria-current={name === current?.name ? mark : undefined}
             className={`${SUB_ITEM} aria-[current]:font-medium`}
           >

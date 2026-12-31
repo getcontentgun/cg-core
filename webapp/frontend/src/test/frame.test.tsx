@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import type { Me, MyTenant } from "../api/schema";
 import { ACCOUNT, ACME, ADMIN, brand, MARIA, template } from "./samples";
@@ -24,7 +24,8 @@ const linksIn = (place: HTMLElement) =>
 const menu = () => screen.getByRole("navigation", { name: "Hauptmenü" });
 const below = (label: string) => screen.getByRole("list", { name: label });
 const link = (name: string) => within(menu()).getByRole("link", { name });
-const partOfPage = (title: string) => screen.getByRole("heading", { name: title }).parentElement;
+const partsOfPage = () =>
+  screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
 
 it("begins with the templates for a user and with the customers for the admin", async () => {
   await open("/", as(MARIA));
@@ -115,24 +116,33 @@ it("has the parts of the help in the menu, as far as there are any", async () =>
   expect(linksIn(below("Hilfe"))).toEqual(["Einrichten", "Im Chat"]);
 });
 
-it("has the parts of the templates in the menu, as far as the brand has any", async () => {
-  const cardsOnly = brand("acme-events", { templates: [template("acme-events/card")] });
-  const { user } = await open(
-    "/templates",
-    as(MARIA, { "GET /api/templates": [brand("acme"), cardsOnly] }),
-  );
+it("shows a part of the templates alone after a click on it in the menu", async () => {
+  const { user } = await open("/templates", as(MARIA));
   expect(linksIn(below("Templates"))).toEqual(["Karten", "Karussell"]);
+  expect(link("Templates")).toHaveAttribute("aria-current", "page");
   await user.click(link("Karussell"));
-  expect(partOfPage("Karussell")).toHaveFocus();
-  await user.click(link("Acme Events"));
-  expect(linksIn(below("Templates"))).toEqual(["Karten"]);
+  expect(partsOfPage()).toEqual(["Karussell"]);
+  expect(link("Karussell")).toHaveAttribute("aria-current", "page");
+  expect(link("Templates")).not.toHaveAttribute("aria-current");
+  await user.click(link("Karten"));
+  expect(partsOfPage()).toEqual(["Karten"]);
+  await user.click(link("Templates"));
+  expect(partsOfPage()).toEqual(["Karten", "Karussell"]);
   await user.click(link("Hilfe"));
   expect(screen.queryByRole("list", { name: "Templates" })).not.toBeInTheDocument();
 });
 
-it("goes to the part of the templates in the address once they are loaded", async () => {
-  await open("/templates#carousel", as(MARIA));
-  await waitFor(() => expect(partOfPage("Karussell")).toHaveFocus());
+it("shows the same part of another brand, or all that it has without that part", async () => {
+  const cardsOnly = brand("acme-jobs", { templates: [template("acme-jobs/card")] });
+  const three = { "GET /api/templates": [brand("acme"), brand("acme-events"), cardsOnly] };
+  const { user } = await open("/templates?only=carousel", as(MARIA, three));
+  await user.click(link("Acme Events"));
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Acme Events");
+  expect(partsOfPage()).toEqual(["Karussell"]);
+  await user.click(link("Acme Jobs"));
+  expect(partsOfPage()).toEqual(["Karten"]);
+  expect(linksIn(below("Templates"))).toEqual(["Karten"]);
+  expect(link("Templates")).toHaveAttribute("aria-current", "page");
 });
 
 it("has the brands in the menu once there are several", async () => {

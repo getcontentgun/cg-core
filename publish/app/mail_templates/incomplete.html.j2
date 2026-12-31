@@ -1,0 +1,67 @@
+{% extends "base.html.j2" %}
+{% from "row.html.j2" import row %}
+{% block content %}
+<h1>{{ channel }}-Post unvollständig</h1>
+
+<p>Hallo,</p>
+
+<p>dieser Post ist auf {{ channel }} erschienen, aber nicht alles daran hat geklappt:</p>
+
+<table class="data">
+    {{ row("Post", post.title) }}
+    {{ row("ID", post.id) }}
+    {{ row("Account", account) }}
+    {{ row("Zeitpunkt", when_de ~ " (" ~ zone ~ ")") }}
+    {{ row("Adresse", target.permalink or "-") }}
+    {% if target.label_error is not none %}
+    {{ row("KI-Label", target.label_error) }}
+    {% endif %}
+    {% if target.cover_error is not none %}
+    {{ row("Titelbild", target.cover_error) }}
+    {% endif %}
+    {% if target.comment_error is not none %}
+    {{ row("Erster Kommentar", target.comment_error) }}
+    {{ row("Text des Kommentars", post.first_comment) }}
+    {% endif %}
+</table>
+
+<p>
+    ContentGun versucht es nicht noch einmal. Bitte sieh dir den Post an und ergänze dort, was fehlt.
+</p>
+
+{% if target.permalink %}
+<p><a href="{{ target.permalink }}" class="button">Post ansehen</a></p>
+{% endif %}
+
+<div class="translation" lang="en">
+    <h1>{{ channel }} post incomplete</h1>
+
+    <p>Hello,</p>
+
+    <p>this post went out on {{ channel }}, but not all of it worked out:</p>
+
+    <table class="data">
+        {{ row("Post", post.title) }}
+        {{ row("ID", post.id) }}
+        {{ row("Account", account) }}
+        {{ row("Time", when_en ~ " (" ~ zone ~ ")") }}
+        {{ row("Address", target.permalink or "-") }}
+        {% if target.label_error is not none %}
+        {{ row("AI label", target.label_error) }}
+        {% endif %}
+        {% if target.cover_error is not none %}
+        {{ row("Cover", target.cover_error) }}
+        {% endif %}
+        {% if target.comment_error is not none %}
+        {{ row("First comment", target.comment_error) }}
+        {{ row("Text of the comment", post.first_comment) }}
+        {% endif %}
+    </table>
+
+    <p>ContentGun does not try again. Please look at the post and add there what is missing.</p>
+
+    {% if target.permalink %}
+    <p><a href="{{ target.permalink }}" class="button">Look at the post</a></p>
+    {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,43 @@
+{% extends "base.html.j2" %}
+{% from "row.html.j2" import row %}
+{% block content %}
+<h1>Bitte {{ channel }}-Post prüfen</h1>
+
+<p>Hallo,</p>
+
+<p>bei diesem Post ist unklar, ob er auf {{ channel }} erschienen ist:</p>
+
+<table class="data">
+    {{ row("Post", post.title) }}
+    {{ row("ID", post.id) }}
+    {{ row("Account", account) }}
+    {{ row("Zeitpunkt", when_de ~ " (" ~ zone ~ ")") }}
+    {{ row("Meldung", target.error) }}
+</table>
+
+<p>
+    Bitte sieh auf dem Account nach. ContentGun versucht es nicht noch einmal, damit nichts doppelt erscheint. Fehlt
+    der Post dort, leg ihn bitte neu an.
+</p>
+
+<div class="translation" lang="en">
+    <h1>Please check your {{ channel }} post</h1>
+
+    <p>Hello,</p>
+
+    <p>it is unclear whether this post went out on {{ channel }}:</p>
+
+    <table class="data">
+        {{ row("Post", post.title) }}
+        {{ row("ID", post.id) }}
+        {{ row("Account", account) }}
+        {{ row("Time", when_en ~ " (" ~ zone ~ ")") }}
+        {{ row("Message", target.error) }}
+    </table>
+
+    <p>
+        Please look at the account. ContentGun does not try again, so that nothing goes out twice. If the post is
+        missing there, please create it again.
+    </p>
+</div>
+{% endblock %}

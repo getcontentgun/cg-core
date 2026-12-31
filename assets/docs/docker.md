@@ -45,16 +45,16 @@ PORT=8011 docker compose -f compose.dev.yaml up
 `.dockerignore` lists what the build may see instead of what it may not: everything is excluded
 except `app/`, `bundles/` and `requirements.txt`, so `.env`, a tenants file, the virtualenv and the
 handover notes never reach the build context. `../mcp/.dockerignore` does the same for the image of
-the MCP server, with its `*.py` files and `requirements.txt`. A file a Dockerfile is meant to copy
-has to be added to the one next to it; `tests/test_docker.py` checks every `COPY` of both
-Dockerfiles against them.
+the MCP server, with its `*.py` files, `mail_templates/` and `requirements.txt`. A file a Dockerfile
+is meant to copy has to be added to the one next to it; `tests/test_docker.py` checks every `COPY`
+of both Dockerfiles against them.
 
 ## The image of the MCP server
 
 | | |
 |---|---|
 | Base | `python:3.12.16-slim-trixie`, pinned by its digest as well, because slim tags are rebuilt in place. Python 3.12, as in the image of the service and in CI |
-| Code | the modules of `../mcp/` in `/app/mcp` and the packages of `../mcp/requirements.txt`, nothing of `app/` |
+| Code | the modules and the `mail_templates/` of `../mcp/` in `/app/mcp` and the packages of `../mcp/requirements.txt`, nothing of `app/` |
 | User | `contentgun`, uid 10001, created in the image |
 | Port | `8020` |
 | Health | `HEALTHCHECK` calls `/health` every 30 seconds; it answers without the service |

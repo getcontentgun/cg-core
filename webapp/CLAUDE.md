@@ -23,6 +23,7 @@ console first; the user interface calls the same functions.
 | `app/rules.py` | What a name, an address and a domain look like, copied from `assets` and `mcp` |
 | `app/admin.py` | The admin commands |
 | `app/login.py`, `app/mailer.py` | The sign-ins that have begun, and the mail with the code. Taken from `mcp/`, with the same limits |
+| `app/mails.py`, `app/mail_templates/` | Puts a mail together, as text and as HTML. The frame is the same file in `mcp` and `publish` |
 | `app/access.py` | The session behind the cookie, what an address may do, and what the routes under `/api/` depend on: `Admin`, `Member` or `Owner` |
 | `app/routers/` | The routes: `/health`, the sign-in with the own name, the account of an owner, the templates with their pictures, the plans and the tenants |
 | `app/assets.py` | What the webapp asks `contentgun-assets` for, and `Catalogs`, which keeps the templates of a tenant for a moment |

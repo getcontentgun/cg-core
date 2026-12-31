@@ -1,0 +1,37 @@
+{% extends "base.html.j2" %}
+{% from "row.html.j2" import row %}
+{% block content %}
+<h1>{{ channel }}-Post nicht veröffentlicht</h1>
+
+<p>Hallo,</p>
+
+<p>dieser Post ist nicht auf {{ channel }} erschienen:</p>
+
+<table class="data">
+    {{ row("Post", post.title) }}
+    {{ row("ID", post.id) }}
+    {{ row("Account", account) }}
+    {{ row("Zeitpunkt", when_de ~ " (" ~ zone ~ ")") }}
+    {{ row("Meldung", target.error) }}
+</table>
+
+<p>ContentGun versucht es nicht noch einmal. Soll der Post trotzdem erscheinen, leg ihn bitte neu an.</p>
+
+<div class="translation" lang="en">
+    <h1>{{ channel }} post not published</h1>
+
+    <p>Hello,</p>
+
+    <p>this post did not go out on {{ channel }}:</p>
+
+    <table class="data">
+        {{ row("Post", post.title) }}
+        {{ row("ID", post.id) }}
+        {{ row("Account", account) }}
+        {{ row("Time", when_en ~ " (" ~ zone ~ ")") }}
+        {{ row("Message", target.error) }}
+    </table>
+
+    <p>ContentGun does not try again. To publish the post after all, please create it again.</p>
+</div>
+{% endblock %}

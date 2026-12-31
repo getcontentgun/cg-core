@@ -38,6 +38,7 @@ more is a decision to discuss first.
 | `app/insights.py` | The numbers of a post on every channel it is out on |
 | `app/consents.py` | Asks once a day about every channel on YouTube: whether its consent still counts, its name, and which videos are still there |
 | `app/notify.py` | The mails: about a post that did not work out, or not in full, and about a consent that ends |
+| `app/mails.py`, `app/mail_templates/` | Puts a mail together, as text and as HTML, each with its German and its English part. The frame is the same file in `webapp` and `mcp` |
 | `app/feed.py` | The calendar, written by hand after RFC 5545 |
 | `app/admin.py` | The commands `connect`, `link`, `list`, `disconnect`, `delete`, `feed-url`, `backup` |
 | `app/routers/` | The routes and the shape of their answers; `connect.py` has the pages on which an account is connected |

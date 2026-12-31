@@ -1,0 +1,26 @@
+{% extends "base.html.j2" %}
+{% block content %}
+<h1>Dein Anmeldecode</h1>
+
+<p>Hallo,</p>
+
+<p>
+    {{ client }} möchte sich mit ContentGun verbinden und hat dafür diese Adresse angegeben. Mit dem Code darf
+    Claude danach Karten mit den Vorlagen deines Teams rendern und Bilder dafür hochladen.
+</p>
+
+<p>Dein Code:</p>
+
+<p class="code">{{ code }}</p>
+
+<p>
+    Kennung der Anmeldung: {{ reference }}<br>
+    Der Code gilt bis {{ time }} UTC und nur in dem Fenster, in dem die Anmeldung begonnen hat. Dort steht dieselbe
+    Kennung.
+</p>
+
+<p>
+    Gib den Code niemals weiter, auch nicht an jemanden, der sich als ContentGun ausgibt. Hast du die Anmeldung
+    nicht selbst begonnen, ignoriere diese Mail.
+</p>
+{% endblock %}

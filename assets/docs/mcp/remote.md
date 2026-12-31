@@ -79,6 +79,9 @@ A card or a content slide takes at most one of six sources:
 | `icon_url` | A public `https` address of an SVG |
 | `icon_upload` | The `upload_id` of an SVG sent with `create_upload` |
 
+The cover of a carousel takes `image_url` or `image_upload`, when its template accepts an image. The
+closing slide takes none of them.
+
 For a template that lists icons, the descriptions tell Claude to give every content slide the icon
 whose name fits its point, unless it shows a picture or the user wants a slide without one, and to
 draw or link a pictogram only for a template without a set, see
@@ -388,7 +391,7 @@ The server reads its settings from the environment only, never from `.env`.
 | `INTERNAL_KEY` | yes | The internal key of the service, at least 32 characters |
 | `TENANTS_FILE` | one of the two | The tenants file of the service. A relative path counts from the working directory |
 | `MCP_EMAILS` | one of the two | Addresses of the tenant `default`, comma-separated |
-| `MCP_MAIL` | no | `smtp` (default) or `console`, which writes every mail to the log instead. Development only |
+| `MCP_MAIL` | no | `smtp` (default) or `console`, which writes the text of every mail to the log instead. Development only |
 | `SMTP_HOST` | with smtp | The mail server |
 | `SMTP_PORT` | no | Default 587 with `starttls`, 465 with `tls` |
 | `SMTP_SECURITY` | no | `starttls` (default) or `tls`. The certificate is always verified, and nothing is sent unencrypted |
@@ -526,7 +529,8 @@ people who are not listed; listing them takes them out of its reach.
 | `remote_config.py` | The settings from the environment |
 | `oauth.py` | The OAuth provider: signed clients, codes and tokens |
 | `login.py` | The sign-ins in progress, the codes and the limits |
-| `login_pages.py` | The sign-in pages, their texts in German and English, and the mail |
+| `login_pages.py` | The sign-in pages and their texts in German and English |
+| `mails.py`, `mail_templates/` | The mail with the code, as text and as HTML, in German and English |
 | `accounts.py` | Address to tenant, by the address or its domain, from the tenants file or `MCP_EMAILS` |
 | `signing.py` | HMAC keys derived per purpose from `MCP_SECRET` and `MCP_PUBLIC_URL` |
 | `mailer.py` | SMTP and the console |

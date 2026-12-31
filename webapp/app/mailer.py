@@ -1,12 +1,12 @@
 import logging
 import smtplib
 import ssl
-from datetime import UTC, datetime
+from datetime import datetime
 from email.message import EmailMessage
-from email.utils import format_datetime, make_msgid
 
 from app.config import Settings
 from app.login import Login
+from app.mails import compose
 from app.rules import mask
 from app.tenants import LOCAL_ZONE
 
@@ -16,40 +16,21 @@ TIMEOUT_S = 20
 SMTP_PORTS = {"starttls": 587, "tls": 465}
 
 CODE_SUBJECT = "Dein Anmeldecode für ContentGun"
-CODE_BODY = """\
-Hallo,
-
-mit diesem Code meldest du dich bei ContentGun an:
-
-{code}
-
-Kennung der Anmeldung: {reference}
-Der Code gilt bis {time} Uhr und nur in dem Fenster, in dem du die Anmeldung begonnen hast. Dort \
-steht dieselbe Kennung.
-
-Gib den Code niemals weiter, auch nicht an jemanden, der sich als ContentGun ausgibt. Hast du die \
-Anmeldung nicht selbst begonnen, ignoriere diese Mail.
-
-ContentGun
-"""
 
 
 def code_mail(login: Login, sender: str) -> EmailMessage:
-    message = EmailMessage()
-    message["Subject"] = CODE_SUBJECT
-    message["From"] = sender
-    message["To"] = login.address
-    message["Date"] = format_datetime(datetime.now(UTC))
-    message["Message-ID"] = make_msgid(domain="contentgun.invalid")
-    message["Auto-Submitted"] = "auto-generated"
-    message.set_content(
-        CODE_BODY.format(
-            code=login.code,
-            reference=login.reference,
-            time=f"{datetime.fromtimestamp(login.expires, LOCAL_ZONE):%H:%M}",
-        )
+    return compose(
+        "code",
+        ("de",),
+        {
+            "code": login.code,
+            "reference": login.reference,
+            "time": f"{datetime.fromtimestamp(login.expires, LOCAL_ZONE):%H:%M}",
+        },
+        subject=CODE_SUBJECT,
+        sender=sender,
+        to=login.address,
     )
-    return message
 
 
 class Mailer:

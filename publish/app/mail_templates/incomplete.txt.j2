@@ -1,0 +1,47 @@
+Hallo,
+
+dieser Post ist auf {{ channel }} erschienen, aber nicht alles daran hat geklappt:
+
+  Post:      {{ post.title }}
+  ID:        {{ post.id }}
+  Account:   {{ account }}
+  Zeitpunkt: {{ when_de }} ({{ zone }})
+  Adresse:   {{ target.permalink or "-" }}
+
+{% if target.label_error is not none %}
+  KI-Label: {{ target.label_error }}
+{% endif %}
+{% if target.cover_error is not none %}
+  Titelbild: {{ target.cover_error }}
+{% endif %}
+{% if target.comment_error is not none %}
+  Erster Kommentar: {{ target.comment_error }}
+  Text des Kommentars: {{ post.first_comment }}
+{% endif %}
+
+ContentGun versucht es nicht noch einmal. Bitte sieh dir den Post an und ergänze dort, was fehlt.
+
+--------------------
+
+Hello,
+
+this post went out on {{ channel }}, but not all of it worked out:
+
+  Post:    {{ post.title }}
+  ID:      {{ post.id }}
+  Account: {{ account }}
+  Time:    {{ when_en }} ({{ zone }})
+  Address: {{ target.permalink or "-" }}
+
+{% if target.label_error is not none %}
+  AI label: {{ target.label_error }}
+{% endif %}
+{% if target.cover_error is not none %}
+  Cover: {{ target.cover_error }}
+{% endif %}
+{% if target.comment_error is not none %}
+  First comment: {{ target.comment_error }}
+  Text of the comment: {{ post.first_comment }}
+{% endif %}
+
+ContentGun does not try again. Please look at the post and add there what is missing.

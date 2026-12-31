@@ -1,0 +1,49 @@
+{% extends "base.html.j2" %}
+{% from "row.html.j2" import row %}
+{% block content %}
+<h1>{{ channel }} bitte neu verbinden</h1>
+
+<p>Hallo,</p>
+
+<p>auf diesem Account kann ContentGun nur noch bis zum {{ until_de }} veröffentlichen:</p>
+
+<table class="data">
+    {{ row("Kanal", channel) }}
+    {{ row("Account", account) }}
+</table>
+
+<p>
+    Danach verlangt {{ channel }} eine neue Zustimmung, und geplante Posts schlagen dort ohne sie fehl. Bitte öffne
+    diesen Link und stimm mit demselben Account noch einmal zu:
+</p>
+
+<p><a href="{{ link }}" class="button">{{ channel }} neu verbinden</a></p>
+
+<p>Falls der Button nicht funktioniert, kopiere bitte diesen Link in deinen Browser: {{ link }}</p>
+
+<p>Der Link funktioniert einmal und bis zum {{ link_until_de }}.</p>
+
+<div class="translation" lang="en">
+    <h1>Please connect {{ channel }} again</h1>
+
+    <p>Hello,</p>
+
+    <p>ContentGun can publish to this account only until {{ until_en }}:</p>
+
+    <table class="data">
+        {{ row("Channel", channel) }}
+        {{ row("Account", account) }}
+    </table>
+
+    <p>
+        After that, {{ channel }} wants the consent once more, and without it planned posts will fail there. Please
+        open this link and agree again with the same account:
+    </p>
+
+    <p><a href="{{ link }}" class="button">Connect {{ channel }} again</a></p>
+
+    <p>If the button does not work, please copy this link into your browser: {{ link }}</p>
+
+    <p>The link works once and until {{ link_until_en }}.</p>
+</div>
+{% endblock %}

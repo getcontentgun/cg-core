@@ -2,7 +2,6 @@ import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from email.message import EmailMessage
-from email.utils import format_datetime, make_msgid
 from html import escape
 from urllib.parse import parse_qs, urlencode
 
@@ -14,6 +13,7 @@ from starlette.responses import HTMLResponse, RedirectResponse, Response
 from accounts import is_address, mask, normalize
 from login import MAX_ATTEMPTS, MAX_SUBMITS, Check, Login, Logins, Outgoing
 from mailer import Mailer
+from mails import compose
 from remote_config import RemoteConfig
 
 logger = logging.getLogger(__name__)
@@ -29,11 +29,11 @@ TEXTS = {
         "sign_in": "Bei ContentGun anmelden",
         "intro": (
             "{client} möchte sich mit ContentGun verbinden. Danach kann Claude Karten mit den "
-            "Vorlagen Ihres Teams rendern und Bilder dafür hochladen."
+            "Vorlagen deines Teams rendern und Bilder dafür hochladen."
         ),
         "address": "E-Mail-Adresse",
         "address_hint": (
-            "Die Adresse, die für Ihr Team bei ContentGun hinterlegt ist. Sie bekommen einen "
+            "Die Adresse, die für dein Team bei ContentGun hinterlegt ist. Du bekommst einen "
             "Code per Mail."
         ),
         "request": "Code anfordern",
@@ -51,32 +51,15 @@ TEXTS = {
         "other_address": "Andere Adresse verwenden",
         "expired_title": "Anmeldung abgelaufen",
         "expired": (
-            "Diese Anmeldung ist abgelaufen oder unbekannt. Starten Sie die Verbindung in "
-            "Claude neu."
+            "Diese Anmeldung ist abgelaufen oder unbekannt. Starte die Verbindung in Claude neu."
         ),
         "locked_title": "Zu viele Versuche",
-        "locked": "Diese Anmeldung ist gesperrt. Starten Sie die Verbindung in Claude neu.",
+        "locked": "Diese Anmeldung ist gesperrt. Starte die Verbindung in Claude neu.",
         "invalid_title": "Ungültige Anfrage",
-        "invalid": (
-            "Das Formular kam nicht vollständig an. Starten Sie die Verbindung in Claude neu."
-        ),
+        "invalid": "Das Formular kam nicht vollständig an. Starte die Verbindung in Claude neu.",
         "imprint": "Impressum",
         "privacy": "Datenschutz",
-        "mail_subject": "Ihr Anmeldecode für ContentGun",
-        "mail_body": (
-            "Guten Tag,\n\n"
-            "{client} möchte sich mit ContentGun verbinden und hat dafür diese Adresse "
-            "angegeben. Mit dem Code darf Claude danach Karten mit den Vorlagen Ihres Teams "
-            "rendern und Bilder dafür hochladen.\n\n"
-            "Ihr Code: {code}\n\n"
-            "Kennung der Anmeldung: {reference}\n"
-            "Der Code gilt bis {time} UTC und nur in dem Fenster, in dem die Anmeldung begonnen "
-            "hat. Dort steht dieselbe Kennung.\n\n"
-            "Geben Sie den Code niemals weiter, auch nicht an jemanden, der sich als "
-            "ContentGun ausgibt. Haben Sie die Anmeldung nicht selbst begonnen, ignorieren Sie "
-            "diese Mail.\n\n"
-            "ContentGun\n"
-        ),
+        "mail_subject": "Dein Anmeldecode für ContentGun",
     },
     "en": {
         "sign_in": "Sign in to ContentGun",
@@ -111,19 +94,6 @@ TEXTS = {
         "imprint": "Legal notice",
         "privacy": "Privacy",
         "mail_subject": "Your ContentGun sign-in code",
-        "mail_body": (
-            "Hello,\n\n"
-            "{client} wants to connect to ContentGun and gave this address. With the code, "
-            "Claude may then render cards with your team's templates and upload images for "
-            "them.\n\n"
-            "Your code: {code}\n\n"
-            "Sign-in reference: {reference}\n"
-            "The code works until {time} UTC, and only in the window where the sign-in began. "
-            "That window shows the same reference.\n\n"
-            "Never pass the code on, not even to someone who claims to be ContentGun. If you "
-            "did not start this sign-in, ignore this mail.\n\n"
-            "ContentGun\n"
-        ),
     },
 }
 
@@ -221,23 +191,19 @@ async def read_form(request: Request) -> dict[str, str]:
 
 
 def code_mail(outgoing: Outgoing, language: str, sender: str) -> EmailMessage:
-    texts = TEXTS[language]
-    message = EmailMessage()
-    message["Subject"] = texts["mail_subject"]
-    message["From"] = sender
-    message["To"] = outgoing.address
-    message["Date"] = format_datetime(datetime.now(UTC))
-    message["Message-ID"] = make_msgid(domain="contentgun.invalid")
-    message["Auto-Submitted"] = "auto-generated"
-    message.set_content(
-        texts["mail_body"].format(
-            client=outgoing.client_label,
-            code=outgoing.code,
-            reference=outgoing.reference,
-            time=datetime.fromtimestamp(outgoing.expires, UTC).strftime("%H:%M"),
-        )
+    return compose(
+        f"code.{language}",
+        (language,),
+        {
+            "client": outgoing.client_label,
+            "code": outgoing.code,
+            "reference": outgoing.reference,
+            "time": datetime.fromtimestamp(outgoing.expires, UTC).strftime("%H:%M"),
+        },
+        subject=TEXTS[language]["mail_subject"],
+        sender=sender,
+        to=outgoing.address,
     )
-    return message
 
 
 class Pages:

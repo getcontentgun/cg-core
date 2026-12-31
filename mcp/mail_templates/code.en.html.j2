@@ -1,0 +1,26 @@
+{% extends "base.html.j2" %}
+{% block content %}
+<h1>Your sign-in code</h1>
+
+<p>Hello,</p>
+
+<p>
+    {{ client }} wants to connect to ContentGun and gave this address. With the code, Claude may then render cards
+    with your team's templates and upload images for them.
+</p>
+
+<p>Your code:</p>
+
+<p class="code">{{ code }}</p>
+
+<p>
+    Sign-in reference: {{ reference }}<br>
+    The code works until {{ time }} UTC, and only in the window where the sign-in began. That window shows the same
+    reference.
+</p>
+
+<p>
+    Never pass the code on, not even to someone who claims to be ContentGun. If you did not start this sign-in,
+    ignore this mail.
+</p>
+{% endblock %}

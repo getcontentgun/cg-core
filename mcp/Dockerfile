@@ -16,6 +16,7 @@ COPY requirements.txt .
 RUN python -m pip install -r requirements.txt
 
 COPY *.py mcp/
+COPY mail_templates/ mcp/mail_templates/
 
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin contentgun
 USER contentgun

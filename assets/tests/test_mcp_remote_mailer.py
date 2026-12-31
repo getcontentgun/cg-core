@@ -103,11 +103,14 @@ async def test_a_server_without_starttls_gets_neither_login_nor_mail(fake_smtp):
     assert [step[0] for step in fake_smtp.sessions[0].steps] == ["quit"]
 
 
-async def test_the_console_writes_the_whole_mail():
+async def test_the_console_writes_the_text_of_a_mail():
+    mail = message()
+    mail.add_alternative("<p>Your code: 123456</p>", subtype="html")
     stream = io.StringIO()
-    await ConsoleMailer(stream).send(message())
+    await ConsoleMailer(stream).send(mail)
     assert f"To: {ADDRESS}" in stream.getvalue()
     assert "Your code: 123456" in stream.getvalue()
+    assert "<p>" not in stream.getvalue()
 
 
 def test_the_mailer_follows_the_settings():

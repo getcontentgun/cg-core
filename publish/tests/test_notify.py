@@ -1,12 +1,14 @@
 import logging
+import re
 import smtplib
 import ssl
 from datetime import UTC, datetime
 from email.message import EmailMessage
+from html import unescape
 
 import pytest
 
-from app.notify import Notifier
+from app.notify import Notifier, failure_mail, reminder_mail
 from app.store import Claim, Grant, Link, Target
 from tests.conftest import connection_of, post_of, settings_for
 
@@ -67,6 +69,21 @@ def server(monkeypatch):
     return fake
 
 
+def text_of(message: EmailMessage) -> str:
+    return message.get_body(("plain",)).get_content()
+
+
+def html_of(message: EmailMessage) -> str:
+    return message.get_body(("html",)).get_content()
+
+
+def visible(message: EmailMessage) -> str:
+    """What the HTML of a mail says, without its tags and on one line."""
+    html = html_of(message)
+    body = re.sub(r"<!--.*?-->|<[^>]+>", " ", html[html.index("<body") :], flags=re.S)
+    return " ".join(unescape(body).split())
+
+
 def claim_of(channel="instagram", status="failed", error="Meta said no.", **changes):
     target = Target(channel, status=status, error=error)
     return Claim(post_of(targets=(target,), **changes), channel)
@@ -81,7 +98,7 @@ async def test_a_failure_is_told_in_german_and_in_english(tmp_path, server):
     assert message["Subject"] == (
         "ContentGun: Instagram-Post nicht veröffentlicht / Instagram post not published"
     )
-    body = message.get_content()
+    body = text_of(message)
     german, english = body.split("--------------------")
     for part, when in ((german, "24.12.2026, 18:30 Uhr"), (english, "2026-12-24 18:30")):
         assert f"{when} (Europe/Berlin)" in part
@@ -100,10 +117,10 @@ async def test_an_unknown_outcome_asks_to_look_at_the_account(tmp_path, server):
     assert message["Subject"] == (
         "ContentGun: Bitte Facebook-Post prüfen / Please check your Facebook post"
     )
-    body = message.get_content()
+    body = text_of(message)
     assert "01.07.2026, 12:00 Uhr (Europe/Berlin)" in body
     assert "Acme GmbH" in body
-    assert "Bitte sehen Sie auf dem Account nach." in body
+    assert "Bitte sieh auf dem Account nach." in body
     assert "Please look at the account." in body
 
 
@@ -123,7 +140,7 @@ async def test_a_post_that_is_out_in_part_tells_what_to_add(tmp_path, server):
     assert message["Subject"] == (
         "ContentGun: Facebook-Post unvollständig / Facebook post incomplete"
     )
-    german, english = message.get_content().split("--------------------")
+    german, english = text_of(message).split("--------------------")
     assert "24.12.2026, 18:30 Uhr (Europe/Berlin)" in german
     for line in (
         "  Adresse:   https://www.facebook.com/1",
@@ -148,7 +165,7 @@ async def test_a_post_that_is_out_in_part_leaves_out_what_worked(tmp_path, serve
     post = post_of(targets=(target,), first_comment="Read more")
     notifier = Notifier(settings_for(tmp_path, **SMTP))
     await notifier.tell(Claim(post, "facebook"), connection_of("acme"))
-    body = server.messages[0].get_content()
+    body = text_of(server.messages[0])
     assert "KI-Label: No." in body and "Kommentar" not in body
 
 
@@ -190,7 +207,7 @@ async def test_a_reminder_brings_the_link_to_agree_again(tmp_path, server):
     assert message["Subject"] == (
         "ContentGun: LinkedIn bitte neu verbinden / Please connect LinkedIn again"
     )
-    german, english = message.get_content().split("--------------------")
+    german, english = text_of(message).split("--------------------")
     for part, until, link_until in (
         (german, "bis zum 24.12.2026", "bis zum 01.07.2026"),
         (english, "until 2026-12-24", "until 2026-07-01"),
@@ -209,7 +226,7 @@ async def test_an_ended_consent_says_what_is_deleted_and_when(tmp_path, server):
     assert message["Subject"] == (
         "ContentGun: YouTube bitte neu verbinden / Please connect YouTube again"
     )
-    german, english = message.get_content().split("--------------------")
+    german, english = text_of(message).split("--------------------")
     for part, details in (
         (
             german,
@@ -223,6 +240,69 @@ async def test_an_ended_consent_says_what_is_deleted_and_when(tmp_path, server):
         for detail in (*details, "Acme Films", "YouTube"):
             assert detail in part
         assert "  https://api.example/connect/youtube/the-state" in part.splitlines()
+
+
+SENDER = "ContentGun <login@contentgun.example>"
+ADDRESS = "https://api.example/connect/youtube/the-state"
+ENDED = Grant("acme", "youtube", "1", "Acme Films", "team@acme.example", 1, None, WINTER)
+INCOMPLETE = Target(
+    "facebook",
+    status="published",
+    permalink="https://www.facebook.com/1",
+    label_error="Meta said no.",
+    cover_error="The file could not be fetched from the storage.",
+    comment_error="Meta did not answer in time.",
+)
+
+
+def incomplete_mail(target: Target = INCOMPLETE, **changes) -> EmailMessage:
+    claim = Claim(post_of(targets=(target,), **changes), "facebook")
+    return failure_mail(claim, connection_of("acme"), SENDER)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        failure_mail(claim_of(), connection_of("acme"), SENDER),
+        failure_mail(claim_of(status="unknown"), connection_of("acme"), SENDER),
+        incomplete_mail(first_comment="Read more"),
+        incomplete_mail(Target("facebook", status="published", label_error="No.")),
+        reminder_mail(GRANT, LINK, ADDRESS, SENDER),
+        reminder_mail(ENDED, LINK, ADDRESS, SENDER),
+    ],
+    ids=["failed", "unknown", "incomplete", "incomplete-without-address", "reminder", "ended"],
+)
+def test_the_html_says_what_the_text_says(message):
+    shown = visible(message)
+    for line in text_of(message).replace("--------------------", "").splitlines():
+        assert " ".join(line.split()) in shown
+
+
+@pytest.mark.parametrize("grant", [GRANT, ENDED], ids=["reminder", "ended"])
+def test_the_link_is_a_button_and_stands_below_it_to_be_copied(grant):
+    message = reminder_mail(grant, LINK, ADDRESS, SENDER)
+    assert html_of(message).count(f'href="{ADDRESS}"') == 2
+    assert f"kopiere bitte diesen Link in deinen Browser: {ADDRESS}" in visible(message)
+    assert f"please copy this link into your browser: {ADDRESS}" in visible(message)
+
+
+def test_the_post_has_a_button_only_with_an_address():
+    assert html_of(incomplete_mail()).count('href="https://www.facebook.com/1"') == 2
+    assert "href=" not in html_of(incomplete_mail(Target("facebook", status="published")))
+
+
+def test_what_comes_from_a_post_or_a_platform_brings_no_markup_along():
+    claim = claim_of(error='<a href="https://evil.example">Fix it</a>', text="<b>5 & 6</b>")
+    message = failure_mail(claim, connection_of("acme"), SENDER)
+    assert "<b>" not in html_of(message) and "<a " not in html_of(message)
+    assert "Post: <b>5 & 6</b> ID:" in visible(message)
+    assert "  Post:      <b>5 & 6</b>\n" in text_of(message)
+
+
+def test_a_comment_keeps_its_lines():
+    message = incomplete_mail(first_comment="Read more\nin the bio")
+    assert "Read more<br>in the bio" in html_of(message)
+    assert "  Text des Kommentars: Read more\nin the bio\n" in text_of(message)
 
 
 async def test_mail_console_writes_a_line_without_the_text(tmp_path, server, caplog):

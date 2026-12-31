@@ -1,6 +1,7 @@
 # The image copies only what is listed here; add a path when the Dockerfile copies more.
 *
 !*.py
+!mail_templates/
 !requirements.txt
 **/__pycache__
 **/.DS_Store

@@ -7,7 +7,7 @@ import pytest
 
 from app.login import Login
 from app.mailer import Mailer
-from tests.conftest import ADMIN, settings_for
+from tests.conftest import ADMIN, settings_for, text_of, visible
 
 SMTP = {
     "mail": "smtp",
@@ -75,12 +75,20 @@ def test_the_mail_has_the_code_and_says_how_long_it_works(tmp_path, server, capl
     assert (message["To"], message["From"]) == (ADMIN, "ContentGun <login@contentgun.example>")
     assert message["Subject"] == "Dein Anmeldecode für ContentGun"
     assert message["Auto-Submitted"] == "auto-generated"
-    body = message.get_content()
+    body = text_of(message)
     assert "\n123456\n" in body
     assert "Kennung der Anmeldung: ABCD" in body
     # Where the customers are, so in summer two hours ahead of UTC.
     assert "gilt bis 14:30 Uhr" in body
     assert caplog.messages == ["Sent a sign-in code to a…@contentgun.example."]
+
+
+def test_the_html_says_what_the_text_says(tmp_path, server):
+    Mailer(settings_for(tmp_path, **SMTP)).send_code(LOGIN)
+    (message,) = server.messages
+    shown = visible(message)
+    for line in text_of(message).splitlines():
+        assert line in shown
 
 
 @pytest.mark.parametrize(

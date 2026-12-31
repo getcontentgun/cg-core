@@ -1,0 +1,6 @@
+{% macro row(label, value) %}
+<tr>
+    <th scope="row">{{ label }}:</th>
+    <td>{% for line in (value | string).splitlines() %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+</tr>
+{% endmacro %}

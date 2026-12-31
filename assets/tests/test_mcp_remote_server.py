@@ -32,6 +32,7 @@ REMOTE = {
     "login_pages",
     "logs",
     "mailer",
+    "mails",
     "oauth",
     "preview",
     "publishing",

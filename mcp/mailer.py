@@ -40,16 +40,16 @@ class SmtpMailer:
 
 
 class ConsoleMailer:
-    """Writes each mail to stderr instead of sending it, for development only."""
+    """Writes the text of each mail to stderr instead of sending it, for development only."""
 
     def __init__(self, stream: TextIO | None = None):
         self._stream = stream
 
     async def send(self, message: EmailMessage) -> None:
         stream = self._stream or sys.stderr
-        print(
-            f"\n----- mail -----\n{message.as_string()}----- end -----\n", file=stream, flush=True
-        )
+        head = "\n".join(f"{name}: {message[name]}" for name in ("From", "To", "Subject"))
+        text = message.get_body(("plain",)).get_content()
+        print(f"\n----- mail -----\n{head}\n\n{text}----- end -----\n", file=stream, flush=True)
 
 
 def mailer_for(config: RemoteConfig) -> Mailer:

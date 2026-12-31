@@ -14,7 +14,8 @@ tests run a server against the real renderer: `assets/tests/test_mcp_*.py`, with
 `assets/docs/mcp/remote.md` the remote one, each with a table of its modules.
 
 `mcp/Dockerfile` builds the image of the remote server, on `python:3.12-slim` pinned by digest, with
-`mcp/` only. In `assets/`:
+`mcp/` only: the modules and `mail_templates/`. Another folder needs its line there and in
+`mcp/.dockerignore`. In `assets/`:
 
 ```
 bin/test --suite -k mcp                           # the tests of both servers
@@ -66,6 +67,6 @@ bin/smoke mcp contentgun-mcp                      # checks the 401 and the metad
 
 The conventions all services share are in the `CLAUDE.md` of `cg-core`. Here also:
 
-- The user-facing German texts are the sign-in page and its mail, next to their English version in `mcp/login_pages.py`.
+- The user-facing German texts are the sign-in page in `mcp/login_pages.py` and its mail in `mcp/mail_templates/`, both next to their English version and with Du.
 - `mcp/requirements.txt` pins everything the folder imports.
 - Never log the text of a card or a post, a first comment, an alt text, a key or the URL of a file. The remote server never logs a token, a sign-in code, a client secret or a full email address either; an address masked to its first letter and domain is fine.

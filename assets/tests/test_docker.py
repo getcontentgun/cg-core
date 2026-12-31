@@ -126,7 +126,7 @@ def test_the_mcp_image_is_pinned_by_version_and_digest():
 
 def test_the_mcp_image_holds_the_mcp_folder_and_its_requirements_only():
     copied = re.findall(r"^COPY (\S+) ", MCP_DOCKERFILE, re.M)
-    assert copied == ["requirements.txt", "*.py"]
+    assert copied == ["requirements.txt", "*.py", "mail_templates/"]
     assert re.search(r"^RUN python -m pip install -r requirements\.txt$", MCP_DOCKERFILE, re.M)
 
 

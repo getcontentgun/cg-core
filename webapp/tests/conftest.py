@@ -26,8 +26,11 @@ for name in (
 import asyncio  # noqa: E402
 import hashlib  # noqa: E402
 import json  # noqa: E402
+import re  # noqa: E402
 from collections.abc import AsyncIterator  # noqa: E402
 from contextlib import asynccontextmanager  # noqa: E402
+from email.message import EmailMessage  # noqa: E402
+from html import unescape  # noqa: E402
 from pathlib import Path  # noqa: E402
 from typing import Any  # noqa: E402
 
@@ -109,6 +112,21 @@ def settings_for(tmp_path: Path, **changes: Any) -> Settings:
         "data_dir": tmp_path / "data",
     }
     return Settings(**(values | changes))
+
+
+def text_of(message: EmailMessage) -> str:
+    return message.get_body(("plain",)).get_content()
+
+
+def html_of(message: EmailMessage) -> str:
+    return message.get_body(("html",)).get_content()
+
+
+def visible(message: EmailMessage) -> str:
+    """What the HTML of a mail says, without its tags and on one line."""
+    html = html_of(message)
+    body = re.sub(r"<!--.*?-->|<[^>]+>", " ", html[html.index("<body") :], flags=re.S)
+    return " ".join(unescape(body).split())
 
 
 def template_of(template_id: str, **changes: Any) -> dict[str, Any]:

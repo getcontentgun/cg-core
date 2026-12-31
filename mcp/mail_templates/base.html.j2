@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="{{ languages[0] }}">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <meta name="supported-color-schemes" content="light dark">
+    <title>{{ subject }}</title>
+    {% include "styles.html.j2" %}
+</head>
+
+<body>
+    <!--[if mso]>
+    <table role="presentation" width="600" align="center" cellpadding="20" cellspacing="0" border="0"><tr><td>
+    <![endif]-->
+    <div class="container">
+        <div class="content">
+            <p class="logo">
+                <img src="https://app.contentgun.de/mail/logo.png" alt="ContentGun" width="164" height="19" class="logo-light">
+                <!--[if !mso]><!-->
+                <img src="https://app.contentgun.de/mail/logo-dark.png" alt="ContentGun" width="164" height="19" class="logo-dark">
+                <!--<![endif]-->
+            </p>
+            {% block content %}{% endblock %}
+            <div class="footer">
+                {% for sentence in footer %}
+                <p lang="{{ languages[loop.index0] }}">{{ sentence }}</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    <!--[if mso]>
+    </td></tr></table>
+    <![endif]-->
+</body>
+
+</html>

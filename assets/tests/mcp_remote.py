@@ -86,6 +86,10 @@ class Clock:
         self.now += seconds
 
 
+def text_of(message: EmailMessage) -> str:
+    return message.get_body(("plain",)).get_content()
+
+
 class Outbox:
     def __init__(self) -> None:
         self.messages: list[EmailMessage] = []
@@ -97,7 +101,7 @@ class Outbox:
         self.messages.append(message)
 
     def code(self, index: int = -1) -> str:
-        match = CODE_IN_MAIL.search(self.messages[index].get_content())
+        match = CODE_IN_MAIL.search(text_of(self.messages[index]))
         assert match is not None, "The mail carries no code."
         return match.group()
 

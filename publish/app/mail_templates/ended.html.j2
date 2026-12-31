@@ -1,0 +1,67 @@
+{% extends "base.html.j2" %}
+{% from "row.html.j2" import row %}
+{% block content %}
+<h1>{{ channel }} bitte neu verbinden</h1>
+
+<p>Hallo,</p>
+
+<p>
+    ContentGun kann auf diesem Account nicht mehr veröffentlichen, weil {{ channel }} die Zustimmung dafür nicht mehr
+    annimmt:
+</p>
+
+<table class="data">
+    {{ row("Kanal", channel) }}
+    {{ row("Account", account) }}
+</table>
+
+<p>
+    Geplante Posts schlagen dort fehl, bis der Account wieder verbunden ist. Bitte öffne dafür diesen Link und stimm
+    mit demselben Account noch einmal zu:
+</p>
+
+<p><a href="{{ link }}" class="button">{{ channel }} neu verbinden</a></p>
+
+<p>Falls der Button nicht funktioniert, kopiere bitte diesen Link in deinen Browser: {{ link }}</p>
+
+<p>Der Link funktioniert einmal und bis zum {{ link_until_de }}.</p>
+
+<p>
+    Ohne neue Zustimmung löscht ContentGun am {{ until_de }}, was es von dem Account gespeichert hat: den Zugang, den
+    Namen und die Adressen seiner Videos. Die Videos selbst bleiben auf {{ channel }}. Hast du die Zustimmung selbst
+    beendet, musst du also nichts tun.
+</p>
+
+<div class="translation" lang="en">
+    <h1>Please connect {{ channel }} again</h1>
+
+    <p>Hello,</p>
+
+    <p>
+        ContentGun can no longer publish to this account, because {{ channel }} does not accept the consent for it any
+        more:
+    </p>
+
+    <table class="data">
+        {{ row("Channel", channel) }}
+        {{ row("Account", account) }}
+    </table>
+
+    <p>
+        Planned posts will fail there until the account is connected again. To do that, please open this link and
+        agree again with the same account:
+    </p>
+
+    <p><a href="{{ link }}" class="button">Connect {{ channel }} again</a></p>
+
+    <p>If the button does not work, please copy this link into your browser: {{ link }}</p>
+
+    <p>The link works once and until {{ link_until_en }}.</p>
+
+    <p>
+        Without a new consent, ContentGun deletes on {{ until_en }} what it has stored about the account: the access,
+        the name and the addresses of its videos. The videos themselves stay on {{ channel }}. So if you ended the
+        consent yourself, there is nothing to do.
+    </p>
+</div>
+{% endblock %}

@@ -1,5 +1,6 @@
 import logging
 import re
+from html import unescape
 
 import pytest
 
@@ -20,6 +21,7 @@ from tests.mcp_remote import (
     start,
     submit_address,
     submit_code,
+    text_of,
     txn_of,
 )
 
@@ -113,16 +115,31 @@ async def test_a_known_address_gets_one_mail_with_the_code_in_the_language_of_th
     assert '<html lang="de">' in page.text
     reference = re.search(r"Kennung dieser Anmeldung: ([A-Z2-9]{4})", page.text).group(1)
     [message] = remote.outbox.messages
-    body = message.get_content()
+    body = text_of(message)
     assert message["To"] == ADDRESS
-    assert message["Subject"] == "Ihr Anmeldecode für ContentGun"
+    assert message["Subject"] == "Dein Anmeldecode für ContentGun"
     assert not re.search(r"\d", message["Subject"])
     assert message["Auto-Submitted"] == "auto-generated"
     assert "Claude (claude.ai) möchte sich mit ContentGun verbinden" in body
-    assert re.search(r"Ihr Code: \d{6}\n", body)
+    assert re.search(r"Dein Code: \d{6}\n", body)
     assert f"Kennung der Anmeldung: {reference}" in body
     assert re.search(r"gilt bis \d\d:\d\d UTC", body)
-    assert "Geben Sie den Code niemals weiter" in body
+    assert "Gib den Code niemals weiter" in body
+
+
+@pytest.mark.parametrize(("language", "says"), [("de", "Dein Code:"), ("en", "Your code:")])
+async def test_the_html_of_the_mail_says_what_its_text_says(language, says):
+    async with running() as remote:
+        _, _, txn = await start(remote)
+        await submit_address(remote.client, txn, **{"Accept-Language": language})
+    [message] = remote.outbox.messages
+    html = message.get_body(("html",)).get_content()
+    assert f'<html lang="{language}"' in html
+    body = re.sub(r"<!--.*?-->|<[^>]+>", " ", html[html.index("<body") :], flags=re.S)
+    shown = " ".join(unescape(body).split())
+    assert says in shown
+    for line in text_of(message).splitlines():
+        assert line in shown
 
 
 async def test_known_unknown_and_held_back_addresses_get_the_same_page():

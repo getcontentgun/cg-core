@@ -49,6 +49,9 @@ With a key of a tenant the header is ignored. Details in [Tenants](tenants/READM
 header: the first acts on the whole service, the second has the tenant in its path. Every other key
 is a `401` there.
 
+With the internal key, [`POST /v1/render`](render.md#previews) also takes the header
+`X-Contentgun-Preview`, for a card that shows a template and that nobody has asked for.
+
 ## The keep key
 
 `KEEP_KEY` is the key of `contentgun-publish`, which keeps the images of a planned post until the
@@ -81,6 +84,7 @@ Hand these URLs only to whoever should upload or fetch the file.
 | `401` | `{"ok": false, "error": "Unauthorized."}` | Missing header, wrong scheme, or unknown key. The response carries `WWW-Authenticate: Bearer` |
 | `400` | `{"ok": false, "error": "The internal key needs the header X-Contentgun-Tenant."}` | The internal key without the header; the keep key gets the same answer in its own name |
 | `400` | `{"ok": false, "error": "The header X-Contentgun-Tenant names no known tenant."}` | The internal key or the keep key with a tenant that does not exist |
+| `403` | `{"ok": false, "error": "The header X-Contentgun-Preview needs the internal key."}` | The header with a key of a tenant |
 | `500` | `{"ok": false, "error": "API keys are not configured on the server."}` | No key at all: `API_KEYS` empty, no key in the tenants file, no `INTERNAL_KEY` |
 
 A template of another tenant is not an authentication error: it is a `400` for an unknown

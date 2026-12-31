@@ -5,12 +5,16 @@ export type Period = Subscription["period"];
 const NUMBER = new Intl.NumberFormat("de-DE");
 const DAY = new Intl.DateTimeFormat("de-DE", { dateStyle: "long", timeZone: "UTC" });
 const MONTH = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric", timeZone: "UTC" });
+const LIST = new Intl.ListFormat("de", { type: "conjunction" });
 const WORDS = "zwei drei vier fünf sechs sieben acht neun zehn elf zwölf".split(" ");
 
 export const number = (value: number) => NUMBER.format(value);
 
 export const count = (value: number, one: string, many: string) =>
   `${number(value)} ${value === 1 ? one : many}`;
+
+/** Several words as they stand in a sentence: 4:5, 1:1 und 9:16. */
+export const listed = (words: string[]) => LIST.format(words);
 
 /** A number from two on as it stands in a sentence. */
 export const numberWord = (value: number) => WORDS[value - 2] ?? number(value);

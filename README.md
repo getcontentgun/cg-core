@@ -10,11 +10,11 @@ chat.
 | [`mcp/`](mcp/) | `contentgun-mcp` | The MCP server that claude.ai connects to, and a local one for the Claude desktop app | [README](assets/docs/mcp/README.md), [remote server](assets/docs/mcp/remote.md) |
 | [`publish/`](publish/) | `contentgun-publish` | Puts finished posts on Instagram, Facebook, TikTok, YouTube and LinkedIn, at once or at a planned time | [README](publish/README.md), [API](publish/docs/README.md) |
 | [`transcribe/`](transcribe/) | `contentgun-transcribe` | Turns a recording into plain text, through the Gemini API | [README](transcribe/README.md), [API](transcribe/docs/README.md) |
-| [`webapp/`](webapp/) | `contentgun-webapp` | Keeps the tenants, with their plans, users and keys, and is the web app in which an admin manages them. A view for the tenants follows | [README](webapp/README.md) |
+| [`webapp/`](webapp/) | `contentgun-webapp` | Keeps the tenants, with their plans, users and keys, and is the web app: customers find their templates and their settings there, and an admin manages all of them | [README](webapp/README.md) |
 
 Each service runs on its own. `mcp` is a client of `assets`, `publish` and `transcribe`, `publish`
 has `assets` keep the media of a post, and `webapp` writes the file from which the others know the
-tenants.
+tenants, and has `assets` draw the templates that it shows.
 
 ## Development
 

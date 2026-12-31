@@ -44,8 +44,14 @@ def preview(change: Change, store: Store, config: Settings) -> Preview:
 
 
 def make(change: Change, store: Store, config: Settings) -> None:
-    """Carries out a change that the other services have to learn about, or changes nothing."""
-    TenantsFile(store, config).make(change)
+    """Carries out a change that the other services have to learn about, or changes nothing. Whoever
+    may not sign in after it is signed out."""
+
+    def with_the_sessions(store: Store) -> None:
+        change(store)
+        store.end_sessions_of_strangers(config.admins)
+
+    TenantsFile(store, config).make(with_the_sessions)
 
 
 def status_of(tenant: Tenant) -> str:
@@ -220,6 +226,14 @@ def _check_room(tenant: Tenant, user: User, store: Store) -> None:
             f"{len(tenant.users)} of {limit} users.",
             limit=limit,
         )
+
+
+def change_user(tenant: str, email: str, *, new_email: str, name: str | None = None) -> Change:
+    """Another address or another name for a user. With a new address they sign in anew, and the old
+    one opens nothing any more."""
+    before, after = normalize(email), checked_address(new_email)
+    name = None if name is None else name.strip()
+    return lambda store: store.change_user(tenant, before, after, name)
 
 
 def remove_user(tenant: str, email: str) -> Change:

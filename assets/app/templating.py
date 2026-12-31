@@ -1,4 +1,5 @@
 import dataclasses
+import hashlib
 import math
 import re
 import tomllib
@@ -10,6 +11,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, TemplateNotFound
 from markupsafe import Markup, escape
 
+from app import __version__
 from app.code import Code, CodeError, CodeSample
 from app.errors import ApiError
 from app.fonts import FontSet, load_font_set
@@ -17,6 +19,7 @@ from app.formats import Format, dimensions, filename_token
 from app.guides import ExampleCarousel, load_example_carousel
 from app.hyphenation import hyphenate
 from app.images import ACCEPTED, file_data_uri, icon_file_data_uri, verify_xml_parser
+from app.looks import colors_of, themes_of
 from app.schemas import MAX_FIELD_LENGTH
 
 BUNDLE_FILE = "bundle.toml"
@@ -28,6 +31,10 @@ FONTS_DIR = "fonts"
 ASSETS_DIR = "assets"
 ICONS_DIR = "icons"
 ICON_SUFFIX = ".svg"
+BASE_DIR = "_base"
+BASE_CSS_FILE = "base.css"
+THEME_FIELD = "theme"
+REVISION_LENGTH = 16
 
 BUNDLE_KEYS = frozenset({"name", "description", "fonts"})
 CODE_SAMPLE_KEYS = frozenset({"code", "language", "line_numbers", "highlight_lines"})
@@ -61,6 +68,7 @@ class TemplateSpec:
     directory: Path
     accepts_code: bool = False
     code_sample: CodeSample | None = None
+    themes: tuple[str, ...] = ()
 
     def supports(self, fmt: Format) -> bool:
         return fmt in self.formats
@@ -76,6 +84,8 @@ class Bundle:
     environment: Environment
     icons: dict[str, Path] = dataclasses.field(default_factory=dict)
     example_carousel: ExampleCarousel | None = None
+    colors: dict[str, str] = dataclasses.field(default_factory=dict)
+    revision: str = ""
 
 
 def skipped(directory: Path) -> bool:
@@ -114,6 +124,17 @@ def _code_sample(table: object, invalid: Callable[[str], RuntimeError]) -> CodeS
     except CodeError as exc:
         raise invalid(f"has a [code_sample] that cannot be shown: {str(exc).rstrip('.')}") from None
     return sample
+
+
+def _css_of(path: Path, bundle_dir: Path) -> str:
+    return path.read_text(encoding="utf-8") if path.is_file() and _inside(path, bundle_dir) else ""
+
+
+def _themes(directory: Path, bundle_dir: Path, default: str | None) -> tuple[str, ...]:
+    """The themes of a template, from the CSS that every template of the bundle shares and from its
+    own."""
+    files = (*sorted((bundle_dir / BASE_DIR).glob("*.css")), directory / CSS_FILE)
+    return themes_of("\n".join(_css_of(path, bundle_dir) for path in files), default)
 
 
 def _load_spec(directory: Path, bundle: str, bundle_dir: Path) -> TemplateSpec:
@@ -244,6 +265,11 @@ def _load_spec(directory: Path, bundle: str, bundle_dir: Path) -> TemplateSpec:
         directory=directory,
         accepts_code=accepts_code,
         code_sample=code_sample,
+        themes=(
+            _themes(directory, bundle_dir, defaults.get(THEME_FIELD))
+            if THEME_FIELD in fields
+            else ()
+        ),
     )
 
 
@@ -348,6 +374,18 @@ def _environment(bundle_dir: Path) -> Environment:
     return environment
 
 
+def _revision(bundle_dir: Path) -> str:
+    """Says whether a card would still look the same: it changes with every file of the bundle, and
+    with the service that draws it."""
+    digest = hashlib.sha256(__version__.encode("utf-8"))
+    for path in sorted(bundle_dir.rglob("*")):
+        name = path.relative_to(bundle_dir)
+        if path.is_file() and not any(part.startswith(".") for part in name.parts):
+            digest.update(f"\0{name.as_posix()}\0".encode())
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()[:REVISION_LENGTH]
+
+
 def _load_bundle(directory: Path) -> Bundle:
     name = directory.name
     if not NAME.fullmatch(name):
@@ -408,6 +446,8 @@ def _load_bundle(directory: Path) -> Bundle:
         environment=_environment(bundle_dir),
         icons=icons,
         example_carousel=example_carousel,
+        colors=colors_of(_css_of(bundle_dir / BASE_DIR / BASE_CSS_FILE, bundle_dir)),
+        revision=_revision(bundle_dir),
     )
 
 

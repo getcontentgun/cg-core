@@ -57,7 +57,7 @@ work_dir="$(mktemp -d)"
 container="$(docker run -d --init -p "127.0.0.1:${port}:8060" \
     -e TENANTS_FILE=/data/tenants.toml -e ASSETS_BASE_URL=http://127.0.0.1:9 \
     -e "INTERNAL_KEY=$(openssl rand -hex 32)" -e ADMIN_EMAILS=admin@contentgun.example \
-    -e MAIL=console -e LOG_FORMAT=json "${image}")"
+    -e CONTACT_EMAIL=hello@contentgun.example -e MAIL=console -e LOG_FORMAT=json "${image}")"
 
 seconds=0
 until curl -fsS -o "${work_dir}/health.json" "${base}/health" 2>/dev/null; do

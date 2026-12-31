@@ -19,6 +19,7 @@ const SENTENCES: Record<string, string | ((details: Details) => string)> = {
   invalid_end: "Das Ende liegt vor dem Beginn.",
   unknown_tenant: "Diesen Kunden gibt es nicht.",
   unknown_user: "Dieser User ist nicht mehr eingetragen.",
+  no_templates: "Die Templates lassen sich gerade nicht laden. Versuch es gleich noch einmal.",
   user_limit: ({ limit }) =>
     `Im Plan ${limit === 1 ? "ist" : "sind"} ${limit} User enthalten. Für mehr änderst du zuerst den Plan.`,
 };

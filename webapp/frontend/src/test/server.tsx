@@ -3,7 +3,7 @@ import { userEvent } from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { vi } from "vitest";
 import { App } from "../app";
-import { BUNDLES, PLANS } from "./samples";
+import { ADMIN, BUNDLES, PLANS } from "./samples";
 
 export const refused = (status: number, code: string, details: object = {}, error = "Refused.") =>
   Response.json({ ok: false, error, code, ...details }, { status });
@@ -14,7 +14,7 @@ export const UNAUTHORIZED = () =>
 type Answers = Record<string, unknown>;
 
 const SIGNED_IN: Answers = {
-  "GET /api/me": { email: "admin@contentgun.example" },
+  "GET /api/me": ADMIN,
   "GET /api/plans": PLANS,
   "GET /api/tenants/acme/bundles": BUNDLES,
 };
@@ -45,3 +45,11 @@ export async function open(path: string, answers: Answers) {
   await screen.findByRole("heading", { level: 1 });
   return { user, sent };
 }
+
+/** The lists on a page that say what something has, by the words in front. */
+export const terms = () =>
+  Object.fromEntries(
+    screen
+      .getAllByRole("term")
+      .map((term) => [term.textContent, term.nextElementSibling?.textContent]),
+  );

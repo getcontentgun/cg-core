@@ -1,9 +1,13 @@
+from app.templating import TemplateRegistry
 from tests.conftest import (
     ACME,
     ACME_CARD,
     AUTH,
+    BUILTIN_DIR,
     BUNDLE,
+    CARD_IMAGE,
     CLOSING,
+    CODE,
     CONTENT,
     COVER,
     INTERNAL_KEY,
@@ -13,6 +17,14 @@ from tests.conftest import (
     registry_of,
     tenant_auth,
 )
+
+SAMPLE = TemplateRegistry.load(BUILTIN_DIR).get(CODE).code_sample
+CODE_SAMPLE = {
+    "code": SAMPLE.code,
+    "language": SAMPLE.language,
+    "line_numbers": SAMPLE.line_numbers,
+    "highlight_lines": list(SAMPLE.highlight_lines),
+}
 
 
 async def test_the_guide_needs_a_key(client):
@@ -32,7 +44,10 @@ async def test_the_guide_lists_every_template_with_its_samples(client, app):
             "bundle": spec.bundle,
             "description": spec.description,
             "accepts_image": spec.accepts_image,
+            "has_fallback_image": spec.id == CARD_IMAGE,
+            "themes": [],
             "samples": spec.samples,
+            "code_sample": CODE_SAMPLE if spec.id == CODE else None,
         }
         for spec in registry_of(app).specs
     ]
@@ -47,6 +62,8 @@ async def test_the_guide_carries_the_example_carousel_of_the_bundle(client, app)
         {
             "name": BUNDLE,
             "description": bundle.description,
+            "revision": bundle.revision,
+            "colors": bundle.colors,
             "carousel": {
                 "prompt": example.prompt,
                 "slides": [

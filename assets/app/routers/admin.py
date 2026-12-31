@@ -36,6 +36,7 @@ async def tenant_bundles(name: str, request: Request) -> TenantBundlesResponse:
             TenantBundleInfo(
                 name=bundle.name,
                 builtin=builtin,
+                colors=dict(bundle.colors),
                 templates=sorted(spec.id for spec in bundle.specs.values()),
             )
             for bundles, builtin in ((tenant.bundles, False), (directory.builtin_bundles, True))

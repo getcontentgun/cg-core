@@ -7,7 +7,7 @@ from dataclasses import replace
 
 import pytest
 
-from app import admin, tenants
+from app import admin, previews, tenants
 from app.store import MONTH, YEAR, Brand, Subscription
 from tests.conftest import ACME, REFUSAL, SAMPLES, SOLO, STUDIO, fill, key_hash, settings_for
 
@@ -24,12 +24,6 @@ def run(config, assets, capsys, monkeypatch):
         return code, output.out, output.err
 
     return command
-
-
-@pytest.fixture
-def filled(store, config):
-    fill(store, config, *SAMPLES)
-    return store
 
 
 def hash_of(out):
@@ -192,6 +186,24 @@ def test_a_user_comes_gets_a_name_and_goes(run, filled, assets):
     assert filled.tenant("acme").users == ACME.users
 
 
+def test_a_user_gets_another_address(run, filled, assets):
+    new = ("--new-email", "Ada@Acme.example")
+    code, out, _ = run("user", "acme", "team@acme.example", *new, stdin="y\n")
+    assert code == 0 and "Let Ada@Acme.example sign in for acme in place of team@" in out
+    assert out.endswith(
+        "Ada@Acme.example is a user of acme in place of team@acme.example.\n"
+        "Note: every address of acme.example may still sign in for acme through claude.ai.\n"
+    )
+    assert len(assets.loaded) == 1
+    ada, kim = ACME.users
+    assert filled.tenant("acme").users == (replace(ada, email="ada@acme.example"), kim)
+    run("user", "acme", "ada@acme.example", *new, "--name", "Ada Miller")
+    assert filled.tenant("acme").users[0].name == "Ada Miller"
+    assert len(assets.loaded) == 1
+    with pytest.raises(SystemExit):
+        run("user", "acme", "ada@acme.example", *new, "--remove")
+
+
 def test_one_user_more_than_the_plan_has_room_for_gets_a_note(run, filled):
     run("plan", "acme", "creative")
     code, out, _ = run("user", "acme", "kim@acme.example", "--yes")
@@ -323,9 +335,21 @@ def test_remove_wants_the_name_typed_in(run, filled, assets, config):
 
 
 def test_remove_leaves_nothing_readable_in_the_files_of_the_database(run, filled, config):
+    filled.start_session("session", "team@acme.example", 0, 2**40)
     assert run("remove", "acme", "--yes") == (0, "Deleted acme.\n", "")
     for file in config.data_dir.iterdir():
         assert b"team@acme.example" not in file.read_bytes()
+
+
+def test_remove_deletes_the_pictures_of_the_tenant(run, filled, config):
+    folder = config.data_dir / previews.FOLDER
+    for name in ("acme", "studio"):
+        (folder / name / "bundle" / "revision").mkdir(parents=True)
+        (folder / name / "bundle" / "revision" / "card.png").write_bytes(b"picture")
+    run("remove", "acme", stdin="studio\n")
+    assert (folder / "acme").is_dir()
+    run("remove", "acme", "--yes")
+    assert [entry.name for entry in folder.iterdir()] == ["studio"]
 
 
 def test_import_check_and_the_first_change(run, filled, store, config, assets, tmp_path):

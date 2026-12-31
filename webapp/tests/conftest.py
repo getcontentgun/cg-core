@@ -7,11 +7,13 @@ INTERNAL_KEY = "internal-key-of-the-test-suite-0123456789"
 os.environ["INTERNAL_KEY"] = INTERNAL_KEY
 os.environ["ASSETS_BASE_URL"] = "http://assets.example"
 os.environ["ADMIN_EMAILS"] = "admin@contentgun.example"
+os.environ["CONTACT_EMAIL"] = "hello@contentgun.example"
 os.environ["MAIL"] = "console"
 os.environ["LOG_FORMAT"] = "text"
 for name in (
     "TENANTS_FILE",
     "DATA_DIR",
+    "HELP_VIDEO_URL",
     "MAIL_FROM",
     "SMTP_HOST",
     "SMTP_PORT",
@@ -21,7 +23,9 @@ for name in (
 ):
     os.environ[name] = ""
 
+import asyncio  # noqa: E402
 import hashlib  # noqa: E402
+import json  # noqa: E402
 from collections.abc import AsyncIterator  # noqa: E402
 from contextlib import asynccontextmanager  # noqa: E402
 from pathlib import Path  # noqa: E402
@@ -52,6 +56,8 @@ from app.store import (  # noqa: E402
 NOW = 1_798_100_000
 SITE = "https://app.contentgun.example"
 ADMIN = "admin@contentgun.example"
+USER = "team@acme.example"
+CONTACT = "hello@contentgun.example"
 REFUSAL = "Nothing was reloaded, the tenants and bundles in use stay active. No bundle 'acme'."
 
 
@@ -105,10 +111,45 @@ def settings_for(tmp_path: Path, **changes: Any) -> Settings:
     return Settings(**(values | changes))
 
 
+def template_of(template_id: str, **changes: Any) -> dict[str, Any]:
+    """A template with all that contentgun-assets says about it, in its two answers."""
+    bundle, _, name = template_id.partition("/")
+    values = {
+        "id": template_id,
+        "bundle": bundle,
+        "name": name,
+        "description": f"What {name} is for.",
+        "formats": ["4:5"],
+        "fields": ["headline", "handle"],
+        "required": ["headline"],
+        "defaults": {"handle": ""},
+        "icons": [],
+        "accepts_image": False,
+        "accepts_icon": False,
+        "has_fallback_image": False,
+        "themes": [],
+        "samples": {"headline": f"A {name}", "handle": "@acme"},
+        "code_sample": None,
+    }
+    return values | changes
+
+
+CAROUSEL_NAMES = ("carousel-cover", "carousel-content", "carousel-closing")
+EXAMPLE = {
+    "prompt": "Erstelle mit ContentGun ein Karussell.",
+    "slides": [
+        {"template": f"acme/{name}", "fields": {"headline": f"Slide {number}"}, "icon_name": icon}
+        for number, (name, icon) in enumerate(
+            zip(CAROUSEL_NAMES, (None, "rocket", None), strict=True), start=1
+        )
+    ],
+}
+
+
 class FakeAssets:
     """The contentgun-assets behind the webapp. It answers with 200, or with what is next in
-    answers, a status or an error, and keeps what the tenants file said at each reload. Its bundles
-    are the same for every tenant."""
+    answers, a status or an error, and keeps what the tenants file said at each reload and every
+    card it was to draw. Its bundles are the same for every tenant."""
 
     def __init__(self, path: Path) -> None:
         self._path = path
@@ -116,23 +157,75 @@ class FakeAssets:
         self.loaded: list[bytes | None] = []
         self.asked: list[str] = []
         self.bundles = [
-            {"name": "acme", "builtin": False, "templates": ["acme/card", "acme/quote"]},
-            {"name": "demo", "builtin": True, "templates": ["demo/card"]},
+            {
+                "name": "acme",
+                "builtin": False,
+                "colors": {"color-accent": "#f2b33d"},
+                "templates": ["acme/card", "acme/quote"],
+            },
+            {"name": "demo", "builtin": True, "colors": {}, "templates": ["demo/card"]},
         ]
+        self.templates = [
+            template_of("acme-events/card"),
+            template_of("acme/card", formats=["4:5", "1:1"]),
+            template_of("acme/card-image", accepts_image=True),
+            *(
+                template_of(
+                    f"acme/{name}",
+                    formats=["4:5", "1:1"],
+                    fields=["headline", "pagination", "handle"],
+                )
+                for name in CAROUSEL_NAMES
+            ),
+        ]
+        self.guide = [
+            {"name": "acme", "revision": "a1", "colors": {}, "carousel": EXAMPLE},
+            {"name": "acme-events", "revision": "e1", "colors": {}, "carousel": None},
+        ]
+        self.drawn: list[tuple[str, dict[str, Any]]] = []
+        self.may_draw = asyncio.Event()
+        self.may_draw.set()
+        self.drawing = 0
 
-    def __call__(self, request: httpx.Request) -> httpx.Response:
+    def __call__(self, request: httpx.Request) -> Any:
         assert request.headers["Authorization"] == f"Bearer {INTERNAL_KEY}"
-        if (request.method, request.url.path) == ("POST", "/v1/admin/reload"):
+        path = request.url.path
+        if path == "/v1/render":
+            return self._draw(request)
+        if (request.method, path) == ("POST", "/v1/admin/reload"):
             self.loaded.append(self._path.read_bytes() if self._path.exists() else None)
-            body = {"ok": True, "tenants": []}
-        else:
-            assert request.method == "GET"
-            self.asked.append(request.url.path)
-            body = {"ok": True, "bundles": self.bundles}
+            return self._answer({"ok": True, "tenants": []})
+        assert request.method == "GET"
+        tenant = request.headers.get("X-Contentgun-Tenant")
+        self.asked.append(path if tenant is None else f"{path} {tenant}")
+        if path == "/v1/templates":
+            listed = [
+                template | {"formats": [{"format": size} for size in template["formats"]]}
+                for template in self.templates
+            ]
+            return self._answer({"ok": True, "bundles": [], "templates": listed})
+        if path == "/v1/guide":
+            return self._answer({"ok": True, "bundles": self.guide, "templates": self.templates})
+        return self._answer({"ok": True, "bundles": self.bundles})
+
+    def _answer(self, body: Any) -> httpx.Response:
         answer = self.answers.pop(0) if self.answers else 200
         if isinstance(answer, BaseException):
             raise answer
-        return httpx.Response(answer, json=body if answer == 200 else {"error": REFUSAL})
+        if answer != 200:
+            return httpx.Response(answer, json={"error": REFUSAL})
+        if isinstance(body, bytes):
+            return httpx.Response(200, content=body)
+        return httpx.Response(200, json=body)
+
+    async def _draw(self, request: httpx.Request) -> httpx.Response:
+        assert request.headers["X-Contentgun-Preview"]
+        self.drawing += 1
+        assert self.drawing == 1, "two pictures at once"
+        self.drawn.append((request.headers["X-Contentgun-Tenant"], json.loads(request.content)))
+        await self.may_draw.wait()
+        self.drawing -= 1
+        return self._answer(f"picture {len(self.drawn)}".encode())
 
 
 class Clock:
@@ -156,6 +249,15 @@ async def running(config: Settings, **options: Any) -> AsyncIterator[httpx.Async
             transport=transport, base_url=SITE, headers={"Origin": SITE}
         ) as client:
             yield client
+
+
+@asynccontextmanager
+async def signed_in(
+    config: Settings, outbox: list[Login], email: str = ADMIN, **options: Any
+) -> AsyncIterator[httpx.AsyncClient]:
+    async with running(config, **({"clock": Clock()} | options)) as client:
+        await sign_in(client, outbox, email)
+        yield client
 
 
 async def sign_in(client: httpx.AsyncClient, outbox: list[Login], email: str = ADMIN) -> None:
@@ -193,12 +295,12 @@ def store(config):
 @pytest.fixture
 def assets(config, monkeypatch):
     service = FakeAssets(config.tenants_file)
-    new_client = assets_module.new_client
-    monkeypatch.setattr(
-        assets_module,
-        "new_client",
-        lambda *arguments: new_client(*arguments, transport=httpx.MockTransport(service)),
-    )
+
+    def answering(make):
+        return lambda *arguments: make(*arguments, transport=httpx.MockTransport(service))
+
+    for name in ("new_client", "new_async_client"):
+        monkeypatch.setattr(assets_module, name, answering(getattr(assets_module, name)))
     return service
 
 
@@ -208,6 +310,13 @@ def outbox(monkeypatch):
     sent: list[Login] = []
     monkeypatch.setattr(Mailer, "send_code", lambda self, login: sent.append(login))
     return sent
+
+
+@pytest.fixture
+def filled(store, config, assets):
+    """The samples in the database and in the file, with a contentgun-assets that answers."""
+    fill(store, config, *SAMPLES)
+    return store
 
 
 def fill(store: Store, config: Settings, *tenants: Tenant) -> bytes:

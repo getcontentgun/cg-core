@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     internal_key: str = ""
     data_dir: Path = ROOT_DIR / "data"
     admin_emails: str = ""
+    contact_email: str = ""
+    help_video_url: str = ""
     mail: Literal["smtp", "console"] = "smtp"
     mail_from: str = ""
     smtp_host: str = ""
@@ -48,7 +50,7 @@ class Settings(BaseSettings):
     def without_slash(cls, value: str) -> str:
         return value.strip().rstrip("/")
 
-    @field_validator("internal_key")
+    @field_validator("internal_key", "contact_email", "help_video_url")
     @classmethod
     def without_spaces(cls, value: str) -> str:
         return value.strip()
@@ -112,6 +114,17 @@ def check(config: Settings) -> None:
     for address in config.admins:
         if not is_address(address):
             raise RuntimeError(f"ADMIN_EMAILS names {address!r}, which is no mail address.")
+    if not is_address(normalize(config.contact_email)):
+        raise RuntimeError(
+            "CONTACT_EMAIL must be the address that customers write to, such as "
+            "hello@contentgun.example."
+        )
+    if config.help_video_url:
+        _check_address(
+            "HELP_VIDEO_URL",
+            config.help_video_url,
+            "https://app.contentgun.example/media/setup.mp4",
+        )
     _check_mail(config)
 
 

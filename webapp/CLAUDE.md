@@ -4,9 +4,8 @@
 
 `contentgun-webapp` is the web app of ContentGun, for customers and for its admin, and the leading
 source for the tenants. It runs as the container `webapp` next to `assets`, `mcp`, `publish` and
-`transcribe` on the server described in `cg-infra`. So far it has the database, the console, the
-login and the admin's view: the customers' view follows. `README.md` has the commands, the settings
-and how a change of a tenant works.
+`transcribe` on the server described in `cg-infra`. `README.md` has the commands, the settings, what
+customers see and how a change of a tenant works.
 
 It is built like `publish/`, and thin on purpose. One process, one SQLite file with the stdlib
 `sqlite3`, no ORM, no queue. What `publish` has solved is taken from there. Everything works on the
@@ -24,9 +23,11 @@ console first; the user interface calls the same functions.
 | `app/rules.py` | What a name, an address and a domain look like, copied from `assets` and `mcp` |
 | `app/admin.py` | The admin commands |
 | `app/login.py`, `app/mailer.py` | The sign-ins that have begun, and the mail with the code. Taken from `mcp/`, with the same limits |
-| `app/access.py` | The session behind the cookie, and what the routes under `/api/` depend on |
-| `app/routers/` | The routes: `/health`, the sign-in, the plans and the tenants |
-| `app/assets.py` | What the webapp asks `contentgun-assets` for |
+| `app/access.py` | The session behind the cookie, what an address may do, and what the routes under `/api/` depend on: `Admin`, `Member` or `Owner` |
+| `app/routers/` | The routes: `/health`, the sign-in with the own name, the account of an owner, the templates with their pictures, the plans and the tenants |
+| `app/assets.py` | What the webapp asks `contentgun-assets` for, and `Catalogs`, which keeps the templates of a tenant for a moment |
+| `app/previews.py` | The pictures of the templates: drawn one after the other, kept below `DATA_DIR` |
+| `app/preview_requests.py` | The render requests for these pictures, made from the samples of the templates, and the stripes in place of a photo |
 | `app/frontend.py` | Serves the built user interface, with its headers |
 | `app/typescript.py` | Writes the types of the API for the user interface, run by `bin/types` |
 | `app/errors.py` | The error envelope, and `Refusal`: a sentence for the console, a code for the user interface |
@@ -37,10 +38,10 @@ The user interface, in `frontend/src/`:
 | Folder | Role |
 |---|---|
 | `api/` | `call()` with the types of `schema.ts`, the hooks that load and change something, and the German for what the service refuses |
-| `lib/` | How a day, a price and a plan read, and what the plans include |
+| `lib/` | How a day, a price and a plan read, what the plans include, and the German for the templates, their prompts and the help |
 | `ui/` | The building blocks, such as fields, dialogs and tables. They know no tenant |
-| `pages/` | One file for each page, in `customer/` one for each tab |
-| `test/` | The tests. `open()` shows a page and answers its requests |
+| `pages/` | One file for each page, and what several of them share. `customer/` has the pages of a customer that the admin has opened, `settings/` those that customers have of themselves |
+| `test/` | The tests. `open()` shows a page and answers its requests, `startClock()` lets a test skip time |
 
 ## When the tenants file goes
 
@@ -70,21 +71,25 @@ So keep what the file looks like, and that there is one at all, out of every oth
 - **The agreed price is in `subscriptions`, the catalog in `plans`.** A price that changes in the catalog changes for nobody who has the plan. The website names the same prices, limits and modules in `plans.json` and `modules.json`, and both have to change together.
 - **The plan sets the modules once, when a tenant is added.** After that they are switched on their own, and `plan` only says where they differ.
 - **An API key is shown once and only after the change is stored.** The database has its hash. Never log a key, a hash or an address in full; `mask()` in `app/rules.py` is for the last. No address goes into a path either, because paths end up in logs: a user is removed with `POST …/users/remove`.
-- **A session says who somebody is, not what they may do.** `may_sign_in()` is asked again at every request, so nobody keeps an access that was taken away. A route under `/api/` depends on `Admin`, or on `Context`, which has it; `test_every_route_but_the_login_needs_a_session` goes through all of them.
+- **A session says who somebody is, not what they may do.** `person_of()` is asked again at every request, so nobody keeps an access that was taken away. A route under `/api/` depends on `Admin`, `Member` or `Owner`, or on something that has one of them, such as `Context`; `test_every_route_but_the_login_needs_a_session` goes through all of them, and the tests after it with everybody who may not. No route for customers takes the name of a tenant: it comes from the session.
+- **A session goes with the access.** `make()` deletes those of everybody who may not sign in after the change, and the start those of former admins. Without that, an address that is entered again would find its old session open.
 - **Nothing may tell whether an address can sign in,** not the answer and not how long it takes. So the mail goes out after the answer, and a sign-in without a code behaves like any other with a wrong one.
 - **A request that changes something has to come from the own pages.** `own_pages_only()` compares `Origin` with `Host`, so Caddy and Vite have to hand on the `Host` that the browser has sent.
-- **A route that has a tenant changed is no coroutine.** It takes seconds while `contentgun-assets` loads. FastAPI runs a plain `def` in a thread, and each request opens a connection to the database of its own.
-- **The content security policy lets the page load files of this host and nothing else:** no script and no style inside the HTML, no `data:` address. That is why `assetsInlineLimit` is 0 in `vite.config.ts`. Vite's own server sends no policy, so what breaks it only shows in a built page.
+- **A route that has a tenant changed is no coroutine.** It takes seconds while `contentgun-assets` loads. FastAPI runs a plain `def` in a thread, and each request opens a connection to the database of its own. The routes of the templates and their pictures are coroutines, because a page with twenty pictures would take up twenty threads. So they never call the database or the disk themselves: a dependency reads the tenant, and `Previews` goes through `asyncio.to_thread`.
+- **One picture is drawn at a time.** `contentgun-assets` draws two cards at once and refuses whoever waits for ten seconds, so the other place stays free for what somebody has asked for in a chat. The header `X-Contentgun-Preview` keeps the pictures out of what `bin/usage` in `cg-infra` counts.
+- **A picture is kept by the `revision` of its bundle,** and the first one of a new revision deletes what the older ones have left. The address of a picture has the revision in it, so a browser may keep it for a year. If the two differ, it may not, because the bundle has changed since the page was opened.
+- **The content security policy lets the page load files of this host and nothing else:** no script and no style inside the HTML, no `data:` address. Only the video of `HELP_VIDEO_URL` may lie elsewhere. That is why `assetsInlineLimit` is 0 in `vite.config.ts`. Vite's own server sends no policy, so what breaks it only shows in a built page.
 - **What the service refuses has a code, and its German is in `frontend/src/api/explain.ts`.** Without a sentence there, the English one is shown. A code that is about a value alone starts with `invalid_`.
 - **`frontend/src/api/schema.ts` is made by `bin/types`,** and a test fails while it differs from the routes. `app/typescript.py` knows the kinds of types that the routes use so far and stops at any other: teach it the new one.
 - **What a plan includes besides its numbers and modules is in `frontend/src/lib/plans.ts`,** because the database does not know it. The website says the same.
+- **`contentgun-assets` knows no German name for a template.** `frontend/src/lib/templates.ts` has the names, purposes and prompts by the name of the template, and `card` means the same in every bundle. What is not there is shown in English, from its `template.toml`.
 - **Node is named twice,** in the first stage of the `Dockerfile` and in the job `test-frontend`; `assets/tests/test_ci.py` compares them. The packages have exact versions and are installed without their scripts.
 - **One service per database.** `Store.hold()` locks `webapp.lock`. Never `--workers`, never two containers on one volume. The commands run next to the service, and `tenants.lock` lets one change of the tenants through at a time.
-- **What is deleted can still be read in the files of the database.** So `remove` ends with `Store.compact()`. A new table with a column `tenant` refers to `tenants` with `ON DELETE CASCADE`; a test looks at every such table.
+- **What is deleted can still be read in the files of the database.** So `remove` ends with `Store.compact()`. A new table with a column `tenant` refers to `tenants` with `ON DELETE CASCADE`; a test looks at every such table. Sessions belong to an address and not to a tenant, so `make()` deletes them, and `remove` deletes the pictures.
 - **A released migration is never edited,** the prices in the first one included. A change is a new entry in `MIGRATIONS`; `PRAGMA user_version` counts them.
 - **`bin/backup` in `cg-infra` reads the copy itself.** It counts `tenants` and `users`. If a migration renames one of them, that script has to change first.
-- **`app/rules.py` stays free of other imports.** `assets/tests/test_webapp_rules.py` loads it by its path and compares it with `assets` and `mcp`, because both packages are called `app`.
-- **The tests pin their environment and have no network.** `tests/conftest.py` sets the variables before the app is imported and blocks both transports of httpx, the synchronous one of the reload included. The fixture `assets` answers in place of `contentgun-assets` and keeps what the file said at every reload. The user interface is tested without the service: a request that `open()` has no answer for fails.
+- **`app/rules.py` and `app/preview_requests.py` stay free of other imports.** `test_webapp_rules.py` and `test_webapp_previews.py` in `assets/tests` load them by their path, because both packages are called `app`.
+- **The tests pin their environment and have no network.** `tests/conftest.py` sets the variables before the app is imported and blocks both transports of httpx, the synchronous one of the reload included. The fixture `assets` answers in place of `contentgun-assets` and keeps what the file said at every reload and which cards it was to draw. The user interface is tested without the service: a request that `open()` has no answer for fails.
 
 ## Conventions
 

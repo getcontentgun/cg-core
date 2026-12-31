@@ -1,12 +1,12 @@
 import { cleanup, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { ACME } from "./samples";
+import { ACME, ADMIN } from "./samples";
 import { open, refused, UNAUTHORIZED } from "./server";
 
 const LOGIN = {
   "GET /api/me": UNAUTHORIZED,
   "POST /api/login": { id: "login-1", reference: "K7QX" },
-  "POST /api/login/code": { email: "admin@contentgun.example" },
+  "POST /api/login/code": ADMIN,
   "GET /api/tenants/acme": ACME,
 };
 
@@ -70,7 +70,7 @@ it("says what is wrong with an address at its field", async () => {
 it("asks for a new sign-in as soon as the session is over", async () => {
   const { user } = await open("/customers/acme/setup", {
     ...LOGIN,
-    "GET /api/me": { email: "admin@contentgun.example" },
+    "GET /api/me": ADMIN,
     "PUT /api/tenants/acme/modules/api": UNAUTHORIZED,
   });
   await user.click(await screen.findByRole("switch", { name: "API" }));

@@ -3,14 +3,49 @@ import logging
 import re
 import sqlite3
 from contextlib import closing
+from dataclasses import replace
 
 import pytest
 
 from app import login as login_module
-from tests.conftest import ACME, ADMIN, NOW, Clock, running, settings_for, sign_in
+from app import tenants
+from app.store import User
+from tests.conftest import (
+    ACME,
+    ADMIN,
+    CONTACT,
+    NOW,
+    SOLO,
+    USER,
+    Clock,
+    running,
+    settings_for,
+    sign_in,
+    signed_in,
+    tenant_of,
+)
 
 DAY = 24 * 3600
 COOKIE = "__Host-session"
+# What takes the access of USER away.
+ENDS = {
+    "locked": lambda: tenants.lock("acme", now=NOW),
+    "removed": lambda: tenants.remove_user("acme", USER),
+    "moved": lambda: tenants.change_user("acme", USER, new_email="ada@new.example"),
+    "deleted": lambda: tenants.remove("acme"),
+}
+
+
+def me(email, name="", *, is_admin=False, tenant=None):
+    """What the pages learn about somebody who has signed in."""
+    return {
+        "email": email,
+        "name": name,
+        "is_admin": is_admin,
+        "tenant": tenant,
+        "contact": CONTACT,
+        "help_video": None,
+    }
 
 
 async def start(client, email=ADMIN):
@@ -25,6 +60,11 @@ def wrong(code):
     return "00000000" if code != "00000000" else "11111111"
 
 
+def sessions_of(store):
+    with closing(sqlite3.connect(store.path)) as db:
+        return db.execute("SELECT * FROM sessions").fetchall()
+
+
 async def test_an_admin_signs_in_with_the_code_from_the_mail(config, store, outbox):
     async with running(config, clock=Clock()) as client:
         before = await client.get("/api/me")
@@ -35,24 +75,68 @@ async def test_an_admin_signs_in_with_the_code_from_the_mail(config, store, outb
     assert (before.status_code, before.json()["error"]) == (401, "Unauthorized.")
     assert started.json() == {"id": login.id, "reference": login.reference}
     assert re.fullmatch(r"\d{8}", login.code) and re.fullmatch(r"[A-Z2-9]{4}", login.reference)
-    assert finished.json() == after.json() == {"email": ADMIN}
+    assert finished.json() == after.json() == me(ADMIN, is_admin=True)
     assert after.headers["Cache-Control"] == "no-store"
 
     name, _, rest = finished.headers["Set-Cookie"].partition("=")
     token, *attributes = rest.split("; ")
     assert name == COOKIE
     assert set(attributes) == {"HttpOnly", "Max-Age=2592000", "Path=/", "SameSite=lax", "Secure"}
-    with closing(sqlite3.connect(store.path)) as db:
-        (row,) = db.execute("SELECT * FROM sessions").fetchall()
-    assert row == (hashlib.sha256(token.encode()).hexdigest(), ADMIN, NOW, NOW + 30 * DAY)
+    assert sessions_of(store) == [
+        (hashlib.sha256(token.encode()).hexdigest(), ADMIN, NOW, NOW + 30 * DAY)
+    ]
+
+
+async def test_a_user_signs_in_and_learns_what_their_tenant_has(config, filled, outbox):
+    filled.unlock("solo")
+    async with running(config, clock=Clock()) as client:
+        await sign_in(client, outbox, " Team@Acme.example ")
+        acme = await client.get("/api/me")
+        await sign_in(client, outbox, "team@studio.example")
+        studio = await client.get("/api/me")
+    assert acme.json() == me(
+        USER,
+        "Ada Acme",
+        tenant={
+            "name": "acme",
+            "company": "Acme GmbH",
+            "role": "owner",
+            "plan": "Corporate",
+            "has_api": True,
+            "has_bundles": True,
+        },
+    )
+    assert studio.json()["tenant"] == {
+        "name": "studio",
+        "company": "",
+        "role": "owner",
+        "plan": None,
+        "has_api": False,
+        "has_bundles": False,
+    }
+
+
+async def test_an_admin_can_be_a_user_as_well(config, store, outbox):
+    store.add_tenant(replace(tenant_of("studio"), users=(User(ADMIN, "Kim Admin", "owner", NOW),)))
+    async with signed_in(config, outbox) as client:
+        seen = (await client.get("/api/me")).json()
+    assert (seen["is_admin"], seen["name"], seen["tenant"]["name"]) == (True, "Kim Admin", "studio")
+
+
+async def test_the_pages_learn_where_the_video_is(tmp_path, config, outbox):
+    video = "https://app.contentgun.example/media/setup.mp4"
+    async with signed_in(settings_for(tmp_path, help_video_url=f" {video} "), outbox) as client:
+        assert (await client.get("/api/me")).json()["help_video"] == video
 
 
 async def test_an_address_that_may_not_sign_in_sees_the_same(config, store, outbox):
     store.add_tenant(ACME)
+    store.add_tenant(SOLO)
     answers = []
     async with running(config, clock=Clock()) as client:
-        # A user of a tenant, somebody at its domain, nobody, and an admin who gets no more codes.
-        for email in ("team@acme.example", "new@acme.example", "nobody@studio.example"):
+        # A user of a locked tenant, somebody at a domain, nobody, and an admin who gets no more
+        # codes.
+        for email in ("team@solo.example", "new@acme.example", "nobody@studio.example"):
             answers.append(await start(client, email))
         assert outbox == []
         for _ in range(3):
@@ -156,8 +240,7 @@ async def test_a_session_ends_after_thirty_days(config, store, outbox):
         clock.advance(1)
         assert (await client.get("/api/me")).status_code == 401
         await sign_in(client, outbox)
-    with closing(sqlite3.connect(store.path)) as db:
-        assert db.execute("SELECT COUNT(*) FROM sessions").fetchone() == (1,)
+    assert len(sessions_of(store)) == 1
 
 
 async def test_a_session_that_was_ended_is_of_no_use_to_whoever_kept_the_cookie(config, outbox):
@@ -170,14 +253,53 @@ async def test_a_session_that_was_ended_is_of_no_use_to_whoever_kept_the_cookie(
     assert (ended.status_code, with_the_cookie.status_code) == (200, 401)
 
 
-async def test_a_session_counts_only_while_its_address_may_sign_in(tmp_path, config, outbox):
-    async with running(config, clock=Clock()) as client:
-        await sign_in(client, outbox)
+async def test_who_is_no_admin_any_more_is_signed_out_by_the_next_start(
+    tmp_path, config, store, outbox
+):
+    async with signed_in(config, outbox) as client:
         cookies = client.cookies
     others = settings_for(tmp_path, admin_emails="other@contentgun.example")
     async with running(others, clock=Clock()) as client:
         client.cookies = cookies
+        assert sessions_of(store) == []
         assert (await client.get("/api/me")).status_code == 401
+
+
+@pytest.mark.parametrize("name", ENDS)
+async def test_who_loses_the_access_is_signed_out_for_good(config, filled, outbox, name):
+    async with running(config, clock=Clock()) as client:
+        for email in (ADMIN, "max@acme.example", USER):
+            await sign_in(client, outbox, email)
+        assert (await client.get("/api/me")).status_code == 200
+        tenants.make(ENDS[name](), filled, config)
+        assert (await client.get("/api/me")).status_code == 401
+    left = {row[1] for row in sessions_of(filled)}
+    assert left == ({ADMIN, "max@acme.example"} if name in ("removed", "moved") else {ADMIN})
+
+
+@pytest.mark.parametrize("name", ENDS)
+async def test_a_code_opens_nothing_once_the_access_is_gone(config, filled, outbox, name):
+    async with running(config, clock=Clock()) as client:
+        started = await start(client, USER)
+        tenants.make(ENDS[name](), filled, config)
+        finished = await finish(client, started, outbox[0].code)
+    assert (finished.status_code, finished.json()["code"]) == (410, "login_expired")
+    assert "Set-Cookie" not in finished.headers
+
+
+async def test_a_user_changes_the_own_name_and_nothing_else(config, filled, assets, outbox):
+    async with signed_in(config, outbox, USER) as client:
+        renamed = await client.put("/api/me", json={"name": " Ada Miller "})
+        refused = [
+            await client.put("/api/me", json=body)
+            for body in ({"name": "  "}, {"name": "Ada", "email": "ada@new.example"}, {})
+        ]
+        assert (await client.get("/api/me")).json() == renamed.json()
+    assert (renamed.status_code, renamed.json()["name"]) == (200, "Ada Miller")
+    assert [answer.status_code for answer in refused] == [400, 400, 400]
+    ada, kim = ACME.users
+    assert filled.tenant("acme").users == (replace(ada, name="Ada Miller"), kim)
+    assert assets.loaded == []
 
 
 @pytest.mark.parametrize(
@@ -214,7 +336,7 @@ async def test_a_browser_keeps_the_cookie_of_a_local_service(config, outbox):
         finished = await finish(client, started, outbox[0].code)
         assert finished.headers["Set-Cookie"].startswith("session=")
         assert "Secure" not in finished.headers["Set-Cookie"]
-        assert (await client.get("/api/me")).json() == {"email": ADMIN}
+        assert (await client.get("/api/me")).json() == me(ADMIN, is_admin=True)
 
 
 async def test_the_log_names_nobody_in_full(config, caplog):

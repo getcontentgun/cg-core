@@ -1,4 +1,14 @@
-import type { Bundle, Plan, Subscription, TenantView, User } from "../api/schema";
+import type {
+  Account,
+  BrandView,
+  Bundle,
+  Me,
+  Plan,
+  Subscription,
+  Template,
+  TenantView,
+  User,
+} from "../api/schema";
 
 export const PLANS: Plan[] = [
   {
@@ -82,9 +92,107 @@ export const STUDIO: TenantView = {
   subscription: null,
 };
 
+const COLORS = { "color-background": "#0d1b2a", "color-accent": "#f2b33d" };
+
 export const BUNDLES: Bundle[] = [
-  { name: "acme", builtin: false, templates: ["acme/card", "acme/quote"] },
-  { name: "acme-events", builtin: false, templates: ["acme-events/card"] },
-  { name: "acme-jobs", builtin: false, templates: ["acme-jobs/card", "acme-jobs/list"] },
-  { name: "demo", builtin: true, templates: ["demo/card"] },
+  { name: "acme", builtin: false, colors: COLORS, templates: ["acme/card", "acme/quote"] },
+  { name: "acme-events", builtin: false, colors: {}, templates: ["acme-events/card"] },
+  {
+    name: "acme-jobs",
+    builtin: false,
+    colors: {},
+    templates: ["acme-jobs/card", "acme-jobs/list"],
+  },
+  { name: "demo", builtin: true, colors: COLORS, templates: ["demo/card"] },
 ];
+
+export const ADMIN: Me = {
+  email: "admin@contentgun.example",
+  name: "",
+  is_admin: true,
+  tenant: null,
+  contact: "hello@contentgun.example",
+  help_video: null,
+};
+
+export const MARIA: Me = {
+  ...ADMIN,
+  email: "maria@acme.example",
+  name: "Maria Beispiel",
+  is_admin: false,
+  tenant: {
+    name: "acme",
+    company: "Acme GmbH",
+    role: "owner",
+    plan: "Corporate",
+    has_api: true,
+    has_bundles: true,
+  },
+};
+
+export const ACCOUNT: Account = {
+  company: ACME.company,
+  users: ACME.users,
+  domains: ACME.domains,
+  bundles: ACME.bundles,
+  plan: PLANS[1] ?? null,
+  subscription: ACME.subscription,
+  billing: null,
+};
+
+export const template = (id: string, changes: Partial<Template> = {}): Template => ({
+  id,
+  name: id.split("/")[1] ?? id,
+  description: "Card with a large headline.",
+  formats: ["4:5", "1:1"],
+  fields: ["headline", "subline", "handle"],
+  required: ["headline"],
+  defaults: { subline: "", handle: "" },
+  icons: [],
+  accepts_image: false,
+  accepts_icon: false,
+  has_fallback_image: false,
+  wants_photo: false,
+  themes: [],
+  samples: {
+    headline: "Gute Vorlagen sparen Stunden.",
+    subline: "Text rein, fertige Karte raus.",
+    handle: "@acme",
+  },
+  code_sample: null,
+  ...changes,
+});
+
+export const QUOTE = template("acme/quote", {
+  formats: ["4:5", "1:1"],
+  fields: ["headline", "quote", "author", "role", "handle", "pagination"],
+  required: ["quote"],
+  accepts_image: true,
+  samples: {
+    headline: "Vier Stunden pro Woche gespart",
+    quote: "Kein Beitrag geht mehr in die dritte Runde.",
+    author: "Maria Beispiel",
+    role: "Leiterin Marketing",
+    handle: "@acme",
+    pagination: "1/5",
+  },
+});
+
+export const brand = (name: string, changes: Partial<BrandView> = {}): BrandView => ({
+  name,
+  title: "",
+  revision: "r1",
+  colors: COLORS,
+  templates: [
+    template(`${name}/carousel-closing`),
+    template(`${name}/carousel-cover`),
+    { ...QUOTE, id: `${name}/quote` },
+    template(`${name}/card`, { formats: ["4:5"] }),
+  ],
+  carousel: {
+    prompt: "Erstelle mit ContentGun ein Karussell mit 2 Folien.\nGib es mir auch als PDF.",
+    format: "1:1",
+    slides: ["Drei Gewohnheiten", "Klein anfangen"],
+  },
+  ...changes,
+});

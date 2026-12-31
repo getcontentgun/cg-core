@@ -173,6 +173,16 @@ that takes icons offers the whole set, and `GET /v1/templates` lists its names a
 - A card tints every opaque part of an icon in one color. A white area meant to cover a line behind it turns into a blob of that color, which no check catches; white shapes inside a `clipPath`, as Figma exports them, are fine. `/v1/debug/icons?bundle=<bundle>` shows the set tinted, see [debug-icons.md](../debug-icons.md).
 - Any set that meets these rules works, Bootstrap Icons, Lucide or icons of your own, copied flat into the folder; the name is what a caller chooses by, so `light-bulb.svg` serves better than `icon-237.svg`.
 
+## Look
+
+What `_base/` holds is up to the bundle. Two habits let others know what its cards look like:
+
+- The colors of the bundle are custom properties in the first `:root` of `_base/base.css`, each a hex, `rgb()` or `hsl()` value or a `var()` of another one. `--color-background`, `--color-text`, `--color-headline` and `--color-accent` are the names that `contentgun-webapp` looks for.
+- A template with several looks takes the field `theme`, and the CSS in `_base/` or its own `template.css` selects them, as in `:root[data-theme="dark"]`.
+
+[`GET /v1/guide`](../guide.md) reads both. A bundle that does it another way renders just as well and
+only names no colors and no themes there.
+
 ## guide.toml
 
 A bundle may bring an example carousel in `guide.toml`, next to `bundle.toml`: its slides and the

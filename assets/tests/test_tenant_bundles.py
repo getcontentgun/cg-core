@@ -67,6 +67,7 @@ async def test_a_bundle_that_the_tenant_does_not_see_yet_is_listed(client, folde
     assert listed["solo-cards"] == {
         "name": "solo-cards",
         "builtin": False,
+        "colors": {},
         "templates": [SOLO_CARD],
     }
     assert listed["solo-extra"]["templates"] == ["solo-extra/card", "solo-extra/quote"]
@@ -77,6 +78,7 @@ async def test_the_built_in_bundles_are_marked_and_nobody_elses_are_there(client
     builtin = {name for name, bundle in listed.items() if bundle["builtin"]}
     assert builtin == {folder.parent.name for folder in BUILTIN_DIR.glob("*/bundle.toml")}
     assert CARD in listed["demo"]["templates"]
+    assert listed["demo"]["colors"]["color-background"] == "#1e2a36"
     assert STUDIO_CARD.split("/")[0] not in listed
 
 

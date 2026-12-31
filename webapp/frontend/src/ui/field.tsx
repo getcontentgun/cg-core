@@ -1,6 +1,7 @@
 import { type ComponentProps, type ReactNode, useEffect, useId, useRef } from "react";
+import { DownIcon } from "./icons";
 
-export const CONTROL =
+const CONTROL =
   "min-h-11 w-full rounded-lg border border-control bg-white px-3 aria-invalid:border-danger";
 
 interface FieldProps extends Omit<ComponentProps<"input">, "id" | "ref"> {
@@ -29,7 +30,7 @@ export function Field({ label, hint, error, className = "", ...input }: FieldPro
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={hint || error ? `${id}-note` : undefined}
-        className={CONTROL}
+        className={`${CONTROL} read-only:border-line-strong read-only:bg-sidebar read-only:text-soft`}
       />
       {(hint || error) && (
         <div id={`${id}-note`} className="flex flex-col gap-1 text-xs text-muted">
@@ -37,6 +38,30 @@ export function Field({ label, hint, error, className = "", ...input }: FieldPro
           {hint && <p>{hint}</p>}
         </div>
       )}
+    </div>
+  );
+}
+
+interface SelectProps extends Omit<ComponentProps<"select">, "id"> {
+  label: string;
+}
+
+/** With an arrow of its own, because every browser puts another one somewhere else. */
+export function Select({ label, className = "", children, ...select }: SelectProps) {
+  const id = useId();
+  return (
+    <div className={`flex flex-col gap-1.5 ${className}`}>
+      <label htmlFor={id} className="text-sm font-medium">
+        {label}
+      </label>
+      <div className="relative">
+        <select {...select} id={id} className={`${CONTROL} appearance-none pr-10`}>
+          {children}
+        </select>
+        <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-muted">
+          <DownIcon />
+        </span>
+      </div>
     </div>
   );
 }

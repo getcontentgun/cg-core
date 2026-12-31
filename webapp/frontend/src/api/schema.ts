@@ -1,5 +1,15 @@
 // Made by bin/types from the routes of the webapp. Do not edit it by hand.
 
+export interface Account {
+  company: string;
+  users: User[];
+  domains: string[];
+  bundles: string[];
+  plan: Plan | null;
+  subscription: Subscription | null;
+  billing: BillingAddress | null;
+}
+
 export interface Address {
   email: string;
 }
@@ -37,9 +47,19 @@ export interface BillingAddress {
   changed_by: string;
 }
 
+export interface BrandView {
+  name: string;
+  title: string;
+  revision: string;
+  colors: Record<string, string>;
+  templates: Template[];
+  carousel: Carousel | null;
+}
+
 export interface Bundle {
   name: string;
   builtin: boolean;
+  colors: Record<string, string>;
   templates: string[];
 }
 
@@ -48,9 +68,28 @@ export interface Bundles {
   default_template: string;
 }
 
+export interface Carousel {
+  prompt: string | null;
+  format: string;
+  slides: string[];
+}
+
+export interface ChangedUser {
+  email: string;
+  new_email: string;
+  name: string;
+}
+
 export interface Code {
   id: string;
   code: string;
+}
+
+export interface CodeSample {
+  code: string;
+  language: string | null;
+  line_numbers: boolean;
+  highlight_lines: number[];
 }
 
 export interface Company {
@@ -67,6 +106,20 @@ export interface Lock {
 
 export interface Me {
   email: string;
+  name: string;
+  is_admin: boolean;
+  tenant: MyTenant | null;
+  contact: string;
+  help_video: string | null;
+}
+
+export interface MyTenant {
+  name: string;
+  company: string;
+  role: string;
+  plan: string | null;
+  has_api: boolean;
+  has_bundles: boolean;
 }
 
 export interface NewKey {
@@ -101,6 +154,10 @@ export interface Plan {
   api: boolean;
 }
 
+export interface Profile {
+  name: string;
+}
+
 export interface StartedLogin {
   id: string;
   reference: string;
@@ -117,6 +174,24 @@ export interface Subscription {
 
 export interface Switch {
   on: boolean;
+}
+
+export interface Template {
+  id: string;
+  name: string;
+  description: string;
+  formats: string[];
+  fields: string[];
+  required: string[];
+  defaults: Record<string, string>;
+  icons: string[];
+  accepts_image: boolean;
+  accepts_icon: boolean;
+  has_fallback_image: boolean;
+  wants_photo: boolean;
+  themes: string[];
+  samples: Record<string, string>;
+  code_sample: CodeSample | null;
 }
 
 export interface TenantView {
@@ -145,6 +220,11 @@ export interface Routes {
   "POST /api/login/code": { path: undefined; body: Code; answer: Me };
   "POST /api/logout": { path: undefined; body: undefined; answer: Record<string, boolean> };
   "GET /api/me": { path: undefined; body: undefined; answer: Me };
+  "PUT /api/me": { path: undefined; body: Profile; answer: Me };
+  "GET /api/account": { path: undefined; body: undefined; answer: Account };
+  "PUT /api/account/billing": { path: undefined; body: Billing; answer: Account };
+  "GET /api/templates": { path: undefined; body: undefined; answer: BrandView[] };
+  "GET /api/tenants/{name}/templates": { path: { name: string }; body: undefined; answer: BrandView[] };
   "GET /api/plans": { path: undefined; body: undefined; answer: Plan[] };
   "GET /api/tenants": { path: undefined; body: undefined; answer: TenantView[] };
   "POST /api/tenants": { path: undefined; body: NewTenant; answer: NewKey };
@@ -156,6 +236,7 @@ export interface Routes {
   "PUT /api/tenants/{name}/lock": { path: { name: string }; body: Lock; answer: TenantView };
   "POST /api/tenants/{name}/key": { path: { name: string }; body: undefined; answer: NewKey };
   "POST /api/tenants/{name}/users": { path: { name: string }; body: NewUser; answer: TenantView };
+  "POST /api/tenants/{name}/users/change": { path: { name: string }; body: ChangedUser; answer: TenantView };
   "POST /api/tenants/{name}/users/remove": { path: { name: string }; body: FormerUser; answer: TenantView };
   "PUT /api/tenants/{name}/plan": { path: { name: string }; body: Agreement; answer: TenantView };
   "PUT /api/tenants/{name}/billing": { path: { name: string }; body: Billing; answer: TenantView };

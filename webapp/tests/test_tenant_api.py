@@ -1,6 +1,6 @@
 import fcntl
 import logging
-from contextlib import asynccontextmanager
+from collections import defaultdict
 from dataclasses import replace
 
 import httpx
@@ -17,11 +17,10 @@ from tests.conftest import (
     SAMPLES,
     SOLO,
     STUDIO,
-    Clock,
-    fill,
+    USER,
     key_hash,
     running,
-    sign_in,
+    signed_in,
 )
 
 AGREEMENT = {
@@ -31,6 +30,7 @@ AGREEMENT = {
     "starts_on": "2027-02-01",
     "free_months": 1,
 }
+ADMIN_PATHS = ("/api/tenants", "/api/plans")
 FRESH = {
     "name": "fresh",
     "company": " Fresh GmbH ",
@@ -49,6 +49,7 @@ BILLING = {
     "vat_id": "",
     "email": "AP@acme.example",
 }
+CHANGED = {"email": " Team@acme.example", "new_email": "Ada@New.example ", "name": " Ada New"}
 # Every change that another service has to learn about, and what it makes of the tenant.
 RELOADING = {
     "bundles": (
@@ -61,6 +62,10 @@ RELOADING = {
         ("POST", "users", {"email": " Kim@Acme.example", "name": "Kim Acme "}),
         {"users": (*ACME.users, User("kim@acme.example", "Kim Acme", "owner", NOW))},
     ),
+    "change-user": (
+        ("POST", "users/change", CHANGED),
+        {"users": (User("ada@new.example", "Ada New", "owner", NOW), ACME.users[1])},
+    ),
     "remove-user": (
         ("POST", "users/remove", {"email": "max@acme.example"}),
         {"users": ACME.users[:1]},
@@ -68,38 +73,64 @@ RELOADING = {
 }
 
 
-@asynccontextmanager
-async def signed_in(config, outbox):
-    async with running(config, clock=Clock()) as client:
-        await sign_in(client, outbox)
-        yield client
-
-
-@pytest.fixture
-def filled(store, config, assets):
-    fill(store, config, *SAMPLES)
-    return store
-
-
 async def ask(client, name, change):
     method, path, body = change
     return await client.request(method, f"/api/tenants/{name}/{path}", json=body)
 
 
+# Every route that somebody has to sign in for.
+CLOSED = [
+    (method, route.path)
+    for router in ROUTERS
+    for route in router.routes
+    for method in route.methods
+    if route.path not in {"/health", "/api/login", "/api/login/code", "/api/logout"}
+]
+FOR_ADMINS = [(method, path) for method, path in CLOSED if path.startswith(ADMIN_PATHS)]
+FOR_USERS = sorted(set(CLOSED) - set(FOR_ADMINS) - {("GET", "/api/me")})
+
+
+async def answers_of(client, routes):
+    """What each route says to a request that it must not even look at."""
+    values = defaultdict(lambda: "1", name="acme", module="api")
+    found = {}
+    for method, path in routes:
+        response = await client.request(method, path.format_map(values), json={})
+        found[method, path] = (response.status_code, response.json()["error"])
+    return found
+
+
 async def test_every_route_but_the_login_needs_a_session(config, assets):
-    login = {"/api/login", "/api/login/code", "/api/logout"}
-    routes = [route for router in ROUTERS for route in router.routes]
-    closed = [
-        (method, route.path)
-        for route in routes
-        for method in route.methods
-        if route.path not in login | {"/health"}
-    ]
-    assert len(closed) > 10
     async with running(config) as client:
-        for method, path in closed:
-            response = await client.request(method, path.format(name="acme", module="api"), json={})
-            assert (response.status_code, response.json()["error"]) == (401, "Unauthorized."), path
+        found = await answers_of(client, CLOSED)
+    assert len(found) == 25
+    assert set(found.values()) == {(401, "Unauthorized.")}, found
+
+
+async def test_a_user_gets_nowhere_that_is_for_the_admin(config, filled, assets, outbox):
+    async with signed_in(config, outbox, USER) as client:
+        found = await answers_of(client, FOR_ADMINS)
+    assert len(found) == 18
+    assert set(found.values()) == {(403, "Only an admin may do that.")}, found
+    assert (filled.tenants(), assets.loaded, assets.asked) == (list(SAMPLES), [], [])
+
+
+async def test_an_admin_who_is_no_user_has_no_tenant_of_their_own(config, filled, assets, outbox):
+    async with signed_in(config, outbox) as client:
+        found = await answers_of(client, FOR_USERS)
+    assert len(found) == 6
+    assert set(found.values()) == {(403, "Only a user of a tenant may do that.")}, found
+
+
+async def test_the_account_is_for_the_owner(config, filled, assets, outbox):
+    guest = User("guest@acme.example", "", "guest", NOW)
+    filled.add_user("acme", guest)
+    async with signed_in(config, outbox, guest.email) as client:
+        found = await answers_of(client, [route for route in FOR_USERS if "account" in route[1]])
+        templates = await client.get("/api/templates")
+    assert len(found) == 2
+    assert set(found.values()) == {(403, "Only an owner may do that.")}, found
+    assert templates.status_code == 200
 
 
 async def test_the_list_has_all_but_the_hashes(config, filled, outbox):
@@ -332,6 +363,40 @@ async def test_the_plan_limits_the_users(config, filled, assets, outbox):
         1,
     )
     assert [user["name"] for user in named.json()["users"]] == ["Ada"]
+    assert assets.loaded == []
+
+
+async def test_an_address_of_somebody_else_is_no_new_one(config, filled, assets, outbox):
+    async with signed_in(config, outbox) as client:
+        refused = [
+            await ask(client, "acme", ("POST", "users/change", CHANGED | change))
+            for change in (
+                {"new_email": "max@acme.example"},
+                {"new_email": "team@studio.example"},
+                {"new_email": "ada"},
+                {"email": "team@studio.example"},
+            )
+        ]
+    assert [(answer.status_code, answer.json()["code"]) for answer in refused] == [
+        (409, "email_taken"),
+        (409, "email_taken"),
+        (400, "invalid_email"),
+        (409, "unknown_user"),
+    ]
+    assert [answer.json().get("tenant") for answer in refused[:2]] == ["acme", "studio"]
+    assert (filled.tenants(), assets.loaded) == (list(SAMPLES), [])
+
+
+async def test_a_new_name_alone_loads_nothing(config, filled, assets, outbox):
+    async with signed_in(config, outbox) as client:
+        change = CHANGED | {"new_email": USER, "name": ""}
+        renamed = await ask(client, "acme", ("POST", "users/change", change))
+    assert renamed.json()["users"][0] == {
+        "email": USER,
+        "name": "",
+        "role": "owner",
+        "created_at": NOW,
+    }
     assert assets.loaded == []
 
 

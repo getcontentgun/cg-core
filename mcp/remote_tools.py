@@ -64,6 +64,8 @@ RESERVED: dict[str, str | None] = {
 }
 GRAPHICS = ("image_url", "image_upload", "icon_svg", "icon_url", "icon_upload", "icon_name")
 NO_PREVIEW = "There is no preview, but the URL works."
+# What the guide has for contentgun-webapp alone.
+WEB_APP_ONLY = frozenset({"revision", "colors"})
 HOW_IT_WORKS = (
     "Say in your own words what you need, such as a card for an announcement or a carousel on a "
     "topic. Claude picks the template, writes the texts if you like and keeps them within the "
@@ -148,6 +150,12 @@ def _kilobytes(size: int) -> str:
     return f"{size / 1024:.0f} KB"
 
 
+def _for_claude(bundle: Any) -> dict[str, Any]:
+    """A bundle of the guide without what only the web app has a use for."""
+    known = bundle if isinstance(bundle, dict) else {}
+    return {name: value for name, value in known.items() if name not in WEB_APP_ONLY}
+
+
 def _download(files: list[tuple[str, str]]) -> str:
     """One curl command that saves every URL under its name, in order."""
     return "curl -fsS " + " ".join(f'-o {name} "{url}"' for name, url in files)
@@ -165,16 +173,15 @@ class RemoteTools:
 
     async def guide(self, tenant: str) -> dict[str, Any]:
         guide = await self._client.for_tenant(tenant).guide()
-        carousels = sum(
-            1 for bundle in guide["bundles"] if isinstance(bundle, dict) and bundle.get("carousel")
-        )
+        bundles = [_for_claude(bundle) for bundle in guide["bundles"]]
+        carousels = sum(1 for bundle in bundles if bundle.get("carousel"))
         logger.info(
             "Showed the guide tenant=%s templates=%d carousels=%d",
             tenant,
             len(guide["templates"]),
             carousels,
         )
-        return {"how_it_works": list(HOW_IT_WORKS), **guide}
+        return {"how_it_works": list(HOW_IT_WORKS), **guide, "bundles": bundles}
 
     async def create_upload(self, tenant: str) -> dict[str, Any]:
         upload = await self._client.for_tenant(tenant).create_upload()

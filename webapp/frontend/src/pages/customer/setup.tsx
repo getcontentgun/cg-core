@@ -4,21 +4,26 @@ import { useRemote } from "../../api/hooks";
 import type { Bundle } from "../../api/schema";
 import { count } from "../../lib/format";
 import { differs, MODULES, type Module } from "../../lib/plans";
+import { BrandSign } from "../../ui/brand-sign";
 import { Button } from "../../ui/button";
+import { Copyable } from "../../ui/copy";
 import { Confirm } from "../../ui/dialog";
-import { CONTROL } from "../../ui/field";
-import { Copyable, Loading, NewApiKey, Problem, Saved, Section } from "../../ui/layout";
+import { Select } from "../../ui/field";
+import { Loading, NewApiKey, Problem, Saved, Section } from "../../ui/layout";
+import { useSaved } from "../../ui/moment";
 import { Switch } from "../../ui/switch";
 import { useCustomer } from "./customer";
 
 export function Setup() {
   const { tenant } = useCustomer();
   return (
-    <div className="flex flex-col gap-10">
+    <div className="grid items-start gap-x-16 gap-y-10 xl:grid-cols-2">
       <Bundles />
-      <Modules />
-      {tenant.modules.includes("api") && <ApiKey />}
-      <Lock />
+      <div className="flex flex-col gap-10">
+        <Modules />
+        {tenant.modules.includes("api") && <ApiKey />}
+        <Lock />
+      </div>
     </div>
   );
 }
@@ -45,7 +50,7 @@ function BundleChoice({ found }: { found: Bundle[] }) {
   const { tenant, running, make, problemOf } = useCustomer();
   const [chosen, setChosen] = useState(tenant.bundles);
   const [picked, setPicked] = useState(tenant.default_template);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useSaved();
 
   // The Default-Bundle is for tenants without one of their own, so it is no choice to offer.
   const offered = found.filter(({ name, builtin }) => !builtin || tenant.bundles.includes(name));
@@ -73,6 +78,7 @@ function BundleChoice({ found }: { found: Bundle[] }) {
   }
 
   async function save() {
+    setSaved(false);
     const given = {
       path: { name: tenant.name },
       body: { bundles: chosen, default_template: template },
@@ -89,44 +95,45 @@ function BundleChoice({ found }: { found: Bundle[] }) {
         </p>
       )}
       <div className="-mt-2">
-        {[...offered, ...lost.map((name) => ({ name, templates: null }))].map((bundle) => (
-          <label
-            key={bundle.name}
-            className="flex min-h-13 cursor-pointer items-center gap-3.5 border-b border-line py-1"
-          >
-            <input
-              type="checkbox"
-              checked={chosen.includes(bundle.name)}
-              onChange={(event) => toggle(bundle.name, event.target.checked)}
-              className="size-5 shrink-0 accent-accent"
-            />
-            <span className="grow font-medium wrap-anywhere">{bundle.name}</span>{" "}
-            {bundle.templates ? (
-              <span className="text-right text-muted">
-                {count(bundle.templates.length, "Template", "Templates")}
-              </span>
-            ) : (
-              <span className="text-right text-warning">Fehlt im Bucket</span>
-            )}
-          </label>
-        ))}
+        {[...offered, ...lost.map((name) => ({ name, colors: {}, templates: null }))].map(
+          (bundle) => (
+            <label
+              key={bundle.name}
+              className="flex min-h-13 cursor-pointer items-center gap-3.5 border-b border-line py-1"
+            >
+              <input
+                type="checkbox"
+                checked={chosen.includes(bundle.name)}
+                onChange={(event) => toggle(bundle.name, event.target.checked)}
+                className="size-5 shrink-0 accent-accent"
+              />
+              <BrandSign colors={bundle.colors} />
+              <span className="grow font-medium wrap-anywhere">{bundle.name}</span>{" "}
+              {bundle.templates ? (
+                <span className="text-right text-muted">
+                  {count(bundle.templates.length, "Template", "Templates")}
+                </span>
+              ) : (
+                <span className="text-right text-warning">Fehlt im Bucket</span>
+              )}
+            </label>
+          ),
+        )}
       </div>
-      <label className="flex max-w-90 flex-col gap-1.5 text-sm font-medium">
-        Default-Template
-        <select
-          value={template}
-          disabled={templates.length === 0}
-          onChange={(event) => {
-            setSaved(false);
-            setPicked(event.target.value);
-          }}
-          className={`${CONTROL} text-base font-normal`}
-        >
-          {templates.map((id) => (
-            <option key={id}>{id}</option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label="Default-Template"
+        className="max-w-90"
+        value={template}
+        disabled={templates.length === 0}
+        onChange={(event) => {
+          setSaved(false);
+          setPicked(event.target.value);
+        }}
+      >
+        {templates.map((id) => (
+          <option key={id}>{id}</option>
+        ))}
+      </Select>
       <Problem error={problemOf("bundles")} />
       <div className="flex flex-wrap items-center gap-4">
         <Button
@@ -137,7 +144,7 @@ function BundleChoice({ found }: { found: Bundle[] }) {
         >
           {running === "bundles" ? "Wird gespeichert …" : "Speichern"}
         </Button>
-        {saved && <Saved />}
+        <Saved shown={saved} />
         {template === "" && (
           <span className="text-sm text-muted">Mindestens eine Marke muss an sein.</span>
         )}

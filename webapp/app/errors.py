@@ -24,6 +24,8 @@ REFUSAL_STATUS = {
     "login_expired": 410,
     "login_locked": 429,
     "no_bundles": 502,
+    "no_templates": 502,
+    "no_preview": 502,
 }
 
 

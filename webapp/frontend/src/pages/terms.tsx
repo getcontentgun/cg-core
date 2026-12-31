@@ -2,10 +2,15 @@ import { useState } from "react";
 import type { Agreement, Plan, Subscription } from "../api/schema";
 import { EUROS, euros, type Period, parseEuros, price, priceOf, today } from "../lib/format";
 import { scopeOf } from "../lib/plans";
+import { Choice } from "../ui/choice";
 import { Field, FieldGrid } from "../ui/field";
 import { Section } from "../ui/layout";
 
 const USUAL_PLAN = "corporate";
+const PERIODS = [
+  ["month", "Monatlich"],
+  ["year", "Jährlich"],
+] as const;
 
 interface Terms {
   plan: string;
@@ -65,20 +70,12 @@ export function TermsFields({ plans, terms, onChange, withEnd }: TermsFieldsProp
   return (
     <>
       <Section title="Plan">
-        {/* biome-ignore lint/a11y/useSemanticElements: A fieldset would have to be styled back into a row. */}
-        <div role="group" aria-label="Zahlweise" className="flex gap-7 border-b border-line">
-          {(["month", "year"] as const).map((entry) => (
-            <button
-              key={entry}
-              type="button"
-              aria-pressed={entry === period}
-              onClick={() => onChange({ period: entry, price: undefined })}
-              className="min-h-11 border-b-2 border-transparent px-1 aria-pressed:border-accent aria-pressed:font-semibold"
-            >
-              {entry === "month" ? "Monatlich" : "Jährlich"}
-            </button>
-          ))}
-        </div>
+        <Choice
+          label="Zahlweise"
+          options={PERIODS}
+          chosen={period}
+          onChoose={(entry) => onChange({ period: entry, price: undefined })}
+        />
         <div role="radiogroup" aria-label="Plan" className="-mt-4.5">
           {plans.map((plan) => (
             <label

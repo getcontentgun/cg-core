@@ -2,7 +2,7 @@ import { type SubmitEvent, useState } from "react";
 import { ApiError, call } from "../api/client";
 import { explain, fieldOf } from "../api/explain";
 import { useActions } from "../api/hooks";
-import type { StartedLogin } from "../api/schema";
+import type { Me, StartedLogin } from "../api/schema";
 import logo from "../logo.svg";
 import { Button } from "../ui/button";
 import { Field } from "../ui/field";
@@ -18,7 +18,7 @@ const KEPT = "login";
 /** Codes after which only a new sign-in helps. */
 const OVER = ["login_expired", "login_locked"];
 
-export function Login({ onSignedIn }: { onSignedIn: (email: string) => void }) {
+export function Login({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
   const [started, setStarted] = useState<Started | null>(() =>
     JSON.parse(sessionStorage.getItem(KEPT) ?? "null"),
   );
@@ -50,7 +50,7 @@ export function Login({ onSignedIn }: { onSignedIn: (email: string) => void }) {
       try {
         const me = await call("POST /api/login/code", { body: { id, code } });
         keep(null);
-        onSignedIn(me.email);
+        onSignedIn(me);
       } catch (error) {
         if (error instanceof ApiError && OVER.includes(error.code ?? "")) {
           keep(null);

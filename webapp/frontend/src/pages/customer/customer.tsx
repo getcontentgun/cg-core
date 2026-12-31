@@ -1,22 +1,26 @@
 import { type SubmitEvent, useState } from "react";
-import { NavLink, Outlet, useOutletContext, useParams } from "react-router";
+import { createPortal } from "react-dom";
+import { Outlet, useOutletContext, useParams } from "react-router";
 import { call } from "../../api/client";
 import { useActions, useRemote } from "../../api/hooks";
 import type { Plan, TenantView } from "../../api/schema";
 import { Button } from "../../ui/button";
 import { Dialog } from "../../ui/dialog";
 import { Field } from "../../ui/field";
-import { BackLink, Loading, PageTitle, Problem } from "../../ui/layout";
+import { Loading, PageTitle, Problem } from "../../ui/layout";
 import { STATES } from "../../ui/status";
+import { SubItem, SubMenu } from "../sidebar";
 
-const TABS = [
+const PAGES = [
   { path: "setup", title: "Technik" },
   { path: "team", title: "Team" },
   { path: "plan", title: "Plan" },
   { path: "billing", title: "Rechnungsadresse" },
+  { path: "templates", title: "Templates" },
+  { path: "help", title: "Hilfe" },
 ];
 
-/** What every tab works with. Only one change runs at a time, whichever tab it comes from. */
+/** What every page works with. Only one change runs at a time, whichever page it comes from. */
 export interface CustomerContext {
   tenant: TenantView;
   plans: Plan[];
@@ -42,22 +46,15 @@ function CustomerPage({ name }: { name: string }) {
   const { data, error, reload } = useRemote(() =>
     Promise.all([call("GET /api/tenants/{name}", { path: { name } }), call("GET /api/plans")]),
   );
-  return (
-    <>
-      <BackLink to="/customers">Kunden</BackLink>
-      {data ? (
-        <Loaded tenant={data[0]} plans={data[1]} />
-      ) : error ? (
-        <Problem error={error} onRetry={reload} />
-      ) : (
-        <Loading />
-      )}
-    </>
-  );
+  if (!data) {
+    return error ? <Problem error={error} onRetry={reload} /> : <Loading />;
+  }
+  return <Loaded tenant={data[0]} plans={data[1]} />;
 }
 
 function Loaded({ tenant: first, plans }: { tenant: TenantView; plans: Plan[] }) {
   const [tenant, setTenant] = useState(first);
+  const place = useOutletContext<HTMLElement | null>();
   const { running, run, problemOf, forget } = useActions();
   const [renaming, setRenaming] = useState(false);
   const { name, company, status, subscription } = tenant;
@@ -74,7 +71,18 @@ function Loaded({ tenant: first, plans }: { tenant: TenantView; plans: Plan[] })
   const state = status === "no bundle" ? STATES[status] : STATES[status].toLowerCase();
   return (
     <>
-      <header className="-mt-4 flex flex-col gap-1 wide:-mt-6">
+      {place &&
+        createPortal(
+          <SubMenu label={company || name} labelled="inside">
+            {PAGES.map(({ path, title }) => (
+              <SubItem key={path} to={`/customers/${name}/${path}`}>
+                {title}
+              </SubItem>
+            ))}
+          </SubMenu>,
+          place,
+        )}
+      <header className="flex flex-col gap-1">
         <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1.5">
           <PageTitle>{company || name}</PageTitle>
           <p className="text-soft">
@@ -95,27 +103,7 @@ function Loaded({ tenant: first, plans }: { tenant: TenantView; plans: Plan[] })
         </div>
       </header>
       {renaming && <CompanyDialog {...context} onClose={() => setRenaming(false)} />}
-      <div className="@container">
-        <div className="flex flex-col gap-x-14 gap-y-8 @min-[696px]:flex-row">
-          <nav
-            aria-label="Kunde"
-            className="flex flex-wrap gap-0.5 @min-[696px]:w-50 @min-[696px]:shrink-0 @min-[696px]:flex-col"
-          >
-            {TABS.map(({ path, title }) => (
-              <NavLink
-                key={path}
-                to={path}
-                className="flex min-h-11 items-center rounded-lg px-3 text-ink hover:bg-hover aria-[current=page]:bg-hover aria-[current=page]:font-medium"
-              >
-                {title}
-              </NavLink>
-            ))}
-          </nav>
-          <div className="max-w-180 min-w-0 grow">
-            <Outlet context={context} />
-          </div>
-        </div>
-      </div>
+      <Outlet context={context} />
     </>
   );
 }

@@ -2,8 +2,9 @@
 
 The web app of ContentGun at `app.contentgun.de`, and the place where its tenants are kept: who they
 are, their addresses, domains and API keys, their bundles and modules, their plan and their billing
-address. An admin signs in there and manages all of them, and the same works on the console. The
-view for the customers follows.
+address. The users of a tenant sign in there and find their templates, each with a picture and the
+prompt that makes it, the help, their team, their plan and their billing address. An admin manages
+all tenants, and the same works on the console.
 
 It is deliberately thin: one process, one SQLite file, and a user interface that the process serves
 itself. The other services do not ask it for anything. They read the tenants file, which the webapp
@@ -22,7 +23,8 @@ cp .env.example .env
 ```
 
 In `.env`, `INTERNAL_KEY` is the one of the `contentgun-assets` at `ASSETS_BASE_URL`, `TENANTS_FILE`
-the file that it reads, and `ADMIN_EMAILS` your address. Then:
+the file that it reads, `ADMIN_EMAILS` your address and `CONTACT_EMAIL` the one that customers write
+to. Then:
 
 ```
 bin/development
@@ -31,8 +33,8 @@ bin/development
 It checks the setup and serves the web app at `http://127.0.0.1:5173`, and the service behind it at
 `http://127.0.0.1:8060`. With `MAIL=console` no mail goes out: the code for a sign-in is in the log.
 
-`contentgun-assets` has to run for a change, because it loads the file. The first tenants come from
-a file that is there already:
+`contentgun-assets` has to run for a change, because it loads the file, and for the templates with
+their pictures. The first tenants come from a file that is there already:
 
 ```
 .venv/bin/python -m app.admin import ../assets/tenants.toml
@@ -40,16 +42,41 @@ a file that is there already:
 
 ## Signing in
 
-So far only the addresses in `ADMIN_EMAILS` get in, and each of them manages every tenant. The users
-and the domains of a tenant sign in through claude.ai.
+The addresses in `ADMIN_EMAILS` get in, and each of them manages every tenant. The users of a tenant
+get in as long as it is not locked, and see their own tenant only. An address can be both. A domain
+of a tenant is for claude.ai alone: whoever signs in here has been entered one by one.
 
 1. The address. The answer is the same for every one, so that the page tells nobody who may sign in.
 2. The code of eight digits that goes to the address by mail. It works once and for 15 minutes, and
    five wrong ones end the sign-in. An address gets three codes in 15 minutes and ten a day.
 
-A session lasts 30 days. Every request checks again whether its address may be there, so one that is
-taken out of `ADMIN_EMAILS` is out as soon as the service has started again. A restart ends the
-sign-ins that have begun, and no session.
+A session lasts 30 days. Every request checks again whether its address may be there. So a user who
+is removed is out at once, everybody of a tenant is while it is locked, and an address that is taken
+out of `ADMIN_EMAILS` is out as soon as the service has started again. A restart ends the sign-ins
+that have begun, and no session.
+
+## What the users of a tenant see
+
+- **Templates:** the cards and the slides of each brand, with a picture, the prompt for the chat and
+  what else the template can do. As long as a tenant has no bundle of its own, these are the
+  templates of the Default-Bundle.
+- **Help:** the setup at claude.ai, examples for the chat, the example carousel of the brand, and an
+  example for the API if the module is on. With `HELP_VIDEO_URL` the page begins with a video.
+- **Settings:** the own name. An owner also sees the team and the plan, and changes the billing
+  address. For another plan or another user there is a mail to `CONTACT_EMAIL`.
+
+An admin sees the templates and the help of a customer too, below its other pages.
+
+All that is known about a template comes from `GET /v1/templates` and `GET /v1/guide` of
+`contentgun-assets`, asked for the tenant. What it is called in German, what it is for and how its
+prompt begins is in `frontend/src/lib/templates.ts`. A template that is not there is shown with its
+own name and description.
+
+The pictures are drawn by `contentgun-assets` from the samples of a template, when somebody looks at
+them for the first time, one after the other. They lie in `previews/` below `DATA_DIR`, and nobody
+but the users of the tenant and an admin gets them. A template that needs a photo gets stripes in
+the color of the brand. When a bundle changes, its old pictures go. To have all of them drawn anew,
+delete the folder.
 
 ## The user interface
 
@@ -82,7 +109,7 @@ ask. `--help` after a command shows its options.
 | `add <name> [<email>...]` | Adds a tenant with `--company`, `--owner-name` and `--plan`, and shows its API key, this once. The plan decides on the modules. Without one, the tenant gets an API key and no other module |
 | `company <name> <company>` | Names the company of a tenant |
 | `restrict <name> <bundle>... [<bundle>/<template>]` | Sets the bundles a tenant sees, every one of them, and its default template, by default the card of the first bundle |
-| `user <name> <email> [--name <name>]` | Lets an address sign in for a tenant, or names a user who is there; `--remove` takes the address away |
+| `user <name> <email> [--name <name>]` | Lets an address sign in for a tenant, or names a user who is there; `--new-email` gives them another address, `--remove` takes the address away |
 | `domain <name> <domain>` | Lets every address of a mail domain sign in through claude.ai, except the users of other tenants; `--remove` takes the domain away |
 | `publish`, `transcribe`, `api` `<name> [on\|off]` | Switches a module, by default on. An API key only counts while `api` is on |
 | `key <name>` | Gives a tenant a new API key in place of the one it has, and shows it this once |
@@ -145,7 +172,9 @@ Settings come from the environment, and locally from `.env`.
 | `ASSETS_BASE_URL` | required | Where `contentgun-assets` answers, `http://assets:8010` in production |
 | `INTERNAL_KEY` | required | Its `INTERNAL_KEY`, at least 32 characters |
 | `ADMIN_EMAILS` | required | Who signs in and manages every tenant, separated by commas |
-| `DATA_DIR` | `./data` | Where the database lies, on a local disk; `/data` in the image |
+| `CONTACT_EMAIL` | required | Where customers write to for another plan or another user |
+| `HELP_VIDEO_URL` | | The address of the video on the help page. Without one the page has the steps only |
+| `DATA_DIR` | `./data` | Where the database and the pictures of the templates lie, on a local disk; `/data` in the image |
 | `MAIL` | `smtp` | `console` writes a line to the log in place of every mail, with the code for the sign-in |
 | `MAIL_FROM` | | Sender of the mails, such as `ContentGun <login@contentgun.de>`. Required with `smtp` |
 | `SMTP_HOST` | | Mail server. Required with `smtp`, empty with `console` |

@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { explain } from "../api/explain";
 import { Button } from "./button";
+import { Copyable } from "./copy";
 import { BackIcon } from "./icons";
 
 /** Takes the focus when it appears, in place of what was there before. */
@@ -15,23 +16,29 @@ export function Arrival({ children }: { children: ReactNode }) {
   );
 }
 
+/** For the heading of a page. It takes the focus after a click on a link, because the link is gone,
+ * but not on the first page of a visit. */
+export function useArrival<E extends HTMLElement>(wanted = true) {
+  const { key } = useLocation();
+  const [arrived] = useState(key !== "default" && wanted);
+  const ref = useRef<E>(null);
+  useEffect(() => {
+    if (arrived) {
+      ref.current?.focus();
+    }
+  }, [arrived]);
+  return ref;
+}
+
 interface PageTitleProps {
   children: string;
   /** For a page with a field to begin with. */
   leaveFocus?: boolean;
 }
 
-/** The heading of a page, also in the tab of the browser. It takes the focus after a click on a
- * link, because the link is gone, but not on the first page of a visit. */
+/** The heading of a page, also in the tab of the browser. */
 export function PageTitle({ children, leaveFocus = false }: PageTitleProps) {
-  const { key } = useLocation();
-  const [arrived] = useState(key !== "default" && !leaveFocus);
-  const ref = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    if (arrived) {
-      ref.current?.focus();
-    }
-  }, [arrived]);
+  const ref = useArrival<HTMLHeadingElement>(!leaveFocus);
   useEffect(() => {
     document.title = `${children} · ContentGun`;
   }, [children]);
@@ -54,12 +61,29 @@ export function BackLink({ to, children }: { to: string; children: ReactNode }) 
   );
 }
 
-export function Section({ title, children }: { title: string; children: ReactNode }) {
+interface SectionProps {
+  /** For an address that leads right here. */
+  id?: string;
+  title: string;
+  children: ReactNode;
+}
+
+export function Section({ id, title, children }: SectionProps) {
   return (
-    <section className="flex flex-col gap-4.5">
+    <section id={id} tabIndex={id ? -1 : undefined} className="flex scroll-mt-8 flex-col gap-4.5">
       <h2 className="text-lg font-semibold">{title}</h2>
       {children}
     </section>
+  );
+}
+
+/** One line of a list that says what something has. */
+export function Row({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap justify-between gap-x-6 gap-y-1 border-b border-line py-3">
+      <dt>{title}</dt>
+      <dd className="text-soft">{children}</dd>
+    </div>
   );
 }
 
@@ -94,22 +118,6 @@ export function Problem({ error, onRetry }: { error: unknown; onRetry?: () => vo
   );
 }
 
-/** Something to take along to another program, such as a key or a command. */
-export function Copyable({ children }: { children: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="flex flex-wrap items-center gap-x-5">
-      <code className="min-w-0 font-mono text-sm wrap-anywhere">{children}</code>
-      <Button
-        look="text"
-        onClick={() => navigator.clipboard.writeText(children).then(() => setCopied(true))}
-      >
-        <span role="status">{copied ? "Kopiert" : "Kopieren"}</span>
-      </Button>
-    </div>
-  );
-}
-
 /** The only time that an API key can be seen. */
 export function NewApiKey({ children }: { children: string }) {
   return (
@@ -122,10 +130,10 @@ export function NewApiKey({ children }: { children: string }) {
   );
 }
 
-export function Saved({ children = "Gespeichert" }: { children?: ReactNode }) {
+export function Saved({ shown }: { shown: boolean }) {
   return (
     <span role="status" className="text-accent">
-      {children}
+      {shown && "Gespeichert"}
     </span>
   );
 }

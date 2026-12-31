@@ -166,6 +166,14 @@ The URL needs no key: its 192 random bits are the permission, so it can go to wh
 image, such as a publishing API that fetches images from a public address. It answers until
 `expires_at`, `STORAGE_TTL_HOURS` after the render, see [`GET /o/…`](files.md).
 
+### Previews
+
+`contentgun-webapp` shows every template with its samples. It sends the header
+`X-Contentgun-Preview: 1` along with such a request, and the line in the log then begins with
+`Preview tenant=` in place of `Rendering tenant=`: nobody has asked for that card, so it is none that
+the tenant has made. Everything else is the same. The header needs the
+[internal key](authentication.md#the-internal-key), with a key of a tenant it is a `403`.
+
 ### Field resolution
 
 A field takes its value from the request, and from the template default when the request omits it.
@@ -214,6 +222,7 @@ roughly 40 to 60 characters each, read well.
 | `200` | JSON | With `"output": "url"`: where the PNG is stored, see [Output as a URL](#output-as-a-url) |
 | `400` | `{"ok": false, "error": "..."}` | Invalid JSON, failed validation, unknown template, unsupported format, field the template does not accept, field that is not a string, field over the template's own limit, an image or icon the template does not take, an image and an icon together, a graphic from two sources, an image that is no PNG, JPEG or WebP, an icon that breaks one of the [SVG rules](#image-or-icon-on-a-content-slide), an unknown upload or one of the other kind, a URL against the [rules for URLs](#images-and-icons-from-a-url), code the template does not take, a template with code and a request without, code against the [rules for code](#code) |
 | `401` | `{"ok": false, "error": "Unauthorized."}` | Missing or wrong key |
+| `403` | `{"ok": false, "error": "The header X-Contentgun-Preview needs the internal key."}` | A card marked as a [preview](#previews) with a key of a tenant |
 | `413` | `{"ok": false, "error": "..."}` | The decoded `image` or the file at `image_url` exceeds `MAX_IMAGE_BYTES`, or the decoded `icon` or the file at `icon_url` exceeds 256 KB |
 | `500` | `{"ok": false, "error": "..."}` | Render failure, or a font of the template's bundle that did not load while `STRICT_FONTS` is on |
 | `501` | `{"ok": false, "error": "Storage is not configured on this server, so … cannot be used."}` | `"output": "url"`, `image_upload` or `icon_upload` without storage |

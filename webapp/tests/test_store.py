@@ -15,6 +15,7 @@ from app.store import (
     TRANSCRIBE,
     YEAR,
     Brand,
+    Membership,
     Plan,
     Store,
     Subscription,
@@ -122,6 +123,39 @@ def test_a_user_who_is_there_already_only_gets_the_name(store):
     store.add_tenant(ACME)
     store.add_user("acme", User("max@acme.example", "Max Acme", "owner", NOW + 1))
     assert store.tenant("acme").users[1] == User("max@acme.example", "Max Acme", "owner", NOW)
+
+
+def test_a_user_with_a_new_address_keeps_the_place_and_the_day(store):
+    store.add_tenant(ACME)
+    ada, kim = ACME.users
+    store.change_user("acme", ada.email, "ada@new.example", None)
+    assert store.tenant("acme").users == (replace(ada, email="ada@new.example"), kim)
+    store.change_user("acme", "ada@new.example", "ada@new.example", "")
+    assert store.tenant("acme").users[0].name == ""
+    store.rename_user(kim.email, "Kim Acme")
+    assert store.tenant("acme").users[1] == replace(kim, name="Kim Acme")
+
+
+def test_a_user_only_gets_an_address_that_nobody_has(store):
+    store.add_tenant(ACME)
+    store.add_tenant(STUDIO)
+    for taken in ("max@acme.example", "team@studio.example"):
+        with pytest.raises(RuntimeError, match=f"{taken} (is a user of|belongs to)"):
+            store.change_user("acme", "team@acme.example", taken, None)
+    with pytest.raises(RuntimeError, match="team@studio.example is no user of acme."):
+        store.change_user("acme", "team@studio.example", "new@studio.example", None)
+    assert store.tenants() == [ACME, STUDIO]
+
+
+def test_a_user_belongs_to_a_tenant_while_that_is_not_locked(store):
+    for tenant in SAMPLES:
+        store.add_tenant(tenant)
+    ada = Membership("acme", "team@acme.example", "Ada Acme", "owner")
+    assert store.membership("team@acme.example") == ada
+    for stranger in ("team@solo.example", "new@acme.example", ""):
+        assert store.membership(stranger) is None
+    store.unlock("solo")
+    assert store.membership("team@solo.example").tenant == "solo"
 
 
 def test_removing_a_user_or_a_domain_that_is_not_there_is_refused(store):
@@ -235,6 +269,19 @@ def test_a_session_counts_until_it_expires_and_goes_with_the_next_one(store):
     assert store.session("first", NOW) is None
     store.end_session("second")
     assert store.session("second", NOW + 100) is None
+
+
+def test_only_the_sessions_of_admins_and_users_stay(store):
+    for tenant in SAMPLES:
+        store.add_tenant(tenant)
+    admins = ("admin@contentgun.example", "other@contentgun.example")
+    kept = [*admins, "team@acme.example", "max@acme.example", "team@studio.example"]
+    # A user of a locked tenant, and somebody at the domain of one.
+    gone = ["team@solo.example", "new@acme.example"]
+    for email in kept + gone:
+        store.start_session(email, email, NOW, NOW + 100)
+    store.end_sessions_of_strangers(admins)
+    assert [email for email in kept + gone if store.session(email, NOW)] == kept
 
 
 def test_a_database_of_the_first_release_keeps_its_tenants(tmp_path, monkeypatch):

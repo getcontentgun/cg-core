@@ -423,6 +423,17 @@ async def test_the_guide_of_the_tenant_comes_with_how_it_works():
     assert request.headers["x-contentgun-tenant"] == "default"
 
 
+async def test_what_the_guide_has_for_the_web_app_does_not_reach_claude():
+    service = FakeService()
+    looks = {"revision": "0123456789abcdef", "colors": {"color-accent": "#f2b33d"}}
+    bundles = [bundle | looks for bundle in GUIDE["bundles"]]
+    answer = {"ok": True, **GUIDE, "bundles": bundles}
+    service.answers["/v1/guide"] = httpx.Response(200, json=answer)
+    async with connected(service) as (remote, token):
+        result = await tool(remote.client, token, "guide")
+    assert result["structuredContent"] == {"how_it_works": list(HOW_IT_WORKS), **GUIDE}
+
+
 async def test_the_guide_is_a_read_only_tool_without_arguments_after_list_templates():
     async with connected(FakeService()) as (remote, token):
         listed = (await call(remote.client, token, "tools/list")).json()["result"]["tools"]

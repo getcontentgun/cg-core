@@ -3,6 +3,7 @@
 import hashlib
 import secrets
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -10,7 +11,7 @@ from fastapi import Depends, Request, Response
 
 from app.config import Settings
 from app.errors import ApiError
-from app.store import Store, open_store
+from app.store import OWNER, Membership, Store, open_store
 
 SESSION_SECONDS = 30 * 24 * 3600
 LOCAL_HOSTS = ("127.0.0.1", "localhost")
@@ -39,9 +40,21 @@ def _opened(config: Config) -> Iterator[Store]:
 OpenStore = Annotated[Store, Depends(_opened)]
 
 
-def may_sign_in(address: str, config: Settings) -> bool:
-    """Asked before a code goes out, and again at every request."""
-    return address in config.admins
+@dataclass(frozen=True)
+class Person:
+    """An address that may sign in, as an admin, as the user of a tenant, or as both."""
+
+    email: str
+    is_admin: bool
+    membership: Membership | None
+
+
+def person_of(address: str, store: Store, config: Settings) -> Person | None:
+    """What an address may do, None if it may not sign in at all. Asked before a code goes out, and
+    again at every request. It has to take as long for one address as for any other."""
+    membership = store.membership(address)
+    is_admin = address in config.admins
+    return Person(address, is_admin, membership) if is_admin or membership else None
 
 
 def _is_local(request: Request) -> bool:
@@ -81,16 +94,46 @@ def end_session(request: Request, response: Response, store: Store) -> None:
     )
 
 
-def _admin(request: Request, store: OpenStore, config: Config, now: Now) -> str:
-    """The address of the admin who has signed in."""
+def _signed_in(request: Request, store: OpenStore, config: Config, now: Now) -> Person:
     token = request.cookies.get(_cookie(request))
     address = None if token is None else store.session(_hash(token), now)
-    if address is None or not may_sign_in(address, config):
+    person = None if address is None else person_of(address, store, config)
+    if person is None:
         raise ApiError(401, "Unauthorized.")
-    return address
+    return person
+
+
+SignedIn = Annotated[Person, Depends(_signed_in)]
+
+
+# Whoever has signed in and may not do something gets a 403: a 401 sends the user interface back to
+# the sign-in.
+def _admin(person: SignedIn) -> str:
+    """The address of an admin."""
+    if not person.is_admin:
+        raise ApiError(403, "Only an admin may do that.")
+    return person.email
 
 
 Admin = Annotated[str, Depends(_admin)]
+
+
+def _member(person: SignedIn) -> Membership:
+    if person.membership is None:
+        raise ApiError(403, "Only a user of a tenant may do that.")
+    return person.membership
+
+
+Member = Annotated[Membership, Depends(_member)]
+
+
+def _owner(member: Member) -> Membership:
+    if member.role != OWNER:
+        raise ApiError(403, "Only an owner may do that.")
+    return member
+
+
+Owner = Annotated[Membership, Depends(_owner)]
 
 
 async def own_pages_only(request: Request) -> None:

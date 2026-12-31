@@ -6,6 +6,7 @@ from app.errors import ApiError
 from app.tenants import Internal, Tenant, TenantDirectory
 
 TENANT_HEADER = "X-Contentgun-Tenant"
+PREVIEW_HEADER = "X-Contentgun-Preview"
 UNAUTHORIZED_HEADERS = {"WWW-Authenticate": "Bearer"}
 
 
@@ -61,6 +62,24 @@ async def keeping_tenant(
 
 
 KeepingTenant = Annotated[Tenant, Depends(keeping_tenant)]
+
+
+async def is_preview(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    preview_header: str | None = Header(default=None, alias=PREVIEW_HEADER),
+) -> bool:
+    """Whether contentgun-webapp shows a card as an example. Nobody has asked for it, so it counts
+    as none of the tenant's, and a tenant cannot say that of its own cards."""
+    if not (preview_header or "").strip():
+        return False
+    directory: TenantDirectory = request.app.state.tenants
+    if directory.authenticate(_bearer(authorization)) is not Internal.ACCESS:
+        raise ApiError(403, f"The header {PREVIEW_HEADER} needs the internal key.")
+    return True
+
+
+IsPreview = Annotated[bool, Depends(is_preview)]
 
 
 async def internal_access(

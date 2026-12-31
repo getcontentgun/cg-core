@@ -7,17 +7,9 @@ import type { NewKey, Plan, TenantView } from "../api/schema";
 import { suggestedName } from "../lib/names";
 import { differs, MODULES, type Module } from "../lib/plans";
 import { Button, buttonClass } from "../ui/button";
+import { Copyable } from "../ui/copy";
 import { Field, FieldGrid } from "../ui/field";
-import {
-  Arrival,
-  BackLink,
-  Copyable,
-  Loading,
-  NewApiKey,
-  PageTitle,
-  Problem,
-  Section,
-} from "../ui/layout";
+import { Arrival, BackLink, Loading, NewApiKey, PageTitle, Problem, Section } from "../ui/layout";
 import { Switch } from "../ui/switch";
 import { TermsFields, useTerms } from "./terms";
 
@@ -108,7 +100,7 @@ function NewCustomerForm({ plans, onAdded }: FormProps) {
             type="email"
             required
             maxLength={254}
-            hint="Für die Anmeldung am Connector."
+            hint="Für die Anmeldung, hier und am Connector."
             error={errorAt("email")}
           />
         </FieldGrid>

@@ -9,7 +9,7 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
-from app import tenants
+from app import previews, tenants
 from app.config import Settings, check, settings
 from app.errors import as_sentence
 from app.store import (
@@ -257,7 +257,12 @@ def domain(arguments: argparse.Namespace, config: Settings, store: Store) -> Non
 
 def user(arguments: argparse.Namespace, config: Settings, store: Store) -> None:
     name, email = arguments.tenant, arguments.email
-    if arguments.remove:
+    if arguments.new_email is not None:
+        new_email = arguments.new_email
+        change = tenants.change_user(name, email, new_email=new_email, name=arguments.name or None)
+        question = f"Let {new_email} sign in for {name} in place of {email} and reload?"
+        done = f"{new_email} is a user of {name} in place of {email}."
+    elif arguments.remove:
         change = tenants.remove_user(name, email)
         question = f"Take the access of {email} to {name} away and reload?"
         done = f"{email} is no user of {name} any more."
@@ -277,7 +282,8 @@ def user(arguments: argparse.Namespace, config: Settings, store: Store) -> None:
             f"{limit}."
         )
     host = email.strip().lower().partition("@")[2]
-    if arguments.remove and host in tenant.domains:
+    is_gone = arguments.remove or arguments.new_email is not None
+    if is_gone and host in tenant.domains:
         print(f"Note: every address of {host} may still sign in for {name} through claude.ai.")
 
 
@@ -388,6 +394,7 @@ def remove(arguments: argparse.Namespace, config: Settings, store: Store) -> Non
         if sys.stdin.readline().strip() != tenant.name:
             raise RuntimeError("That is not its name, so nothing was deleted.")
     tenants.make(change, store, config)
+    previews.forget(tenant.name, config)
     print(f"Deleted {tenant.name}.")
     store.compact()
 
@@ -500,7 +507,9 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("tenant")
     command.add_argument("email")
     command.add_argument("--name", default="", metavar="<name>", help="also for one who is there")
-    command.add_argument("--remove", action="store_true", help="take the address away again")
+    either = command.add_mutually_exclusive_group()
+    either.add_argument("--new-email", metavar="<email>", help="takes the place of the address")
+    either.add_argument("--remove", action="store_true", help="take the address away again")
     command.set_defaults(run=user)
 
     for module, title in TITLES.items():

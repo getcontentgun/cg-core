@@ -14,3 +14,10 @@ export function suggestedName(company: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 }
+
+/** Two letters for a name or, without one, for an address. */
+export function initialsOf(name: string): string {
+  const words = name.split(/\s+/).filter(Boolean);
+  const [first = "", last = ""] = [words[0], words.at(-1)];
+  return words.length > 1 ? `${first.charAt(0)}${last.charAt(0)}` : first.slice(0, 2);
+}

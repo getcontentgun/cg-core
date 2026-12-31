@@ -140,6 +140,16 @@ class User:
 
 
 @dataclass(frozen=True)
+class Membership:
+    """What an address is at the tenant that it belongs to."""
+
+    tenant: str
+    email: str
+    name: str
+    role: str
+
+
+@dataclass(frozen=True)
 class Plan:
     """An entry of the catalog. A limit of None is none."""
 
@@ -430,6 +440,28 @@ class Store:
                     "UPDATE users SET name = ? WHERE email = ?", (user.name, user.email)
                 )
 
+    def change_user(self, tenant: str, email: str, new_email: str, name: str | None) -> None:
+        """Gives a user another address and another name, None keeps the one they have. The place
+        among the others stays."""
+        with self.transaction():
+            self.tenant(tenant)
+            if new_email != email and not self._is_free(
+                "users", "email", new_email, tenant, new_email
+            ):
+                raise Refusal(
+                    "email_taken", f"{new_email} is a user of {tenant} already.", tenant=tenant
+                )
+            changed = self._db.execute(
+                """UPDATE users SET email = ?, name = COALESCE(?, name)
+                WHERE tenant = ? AND email = ?""",
+                (new_email, name, tenant, email),
+            )
+            if not changed.rowcount:
+                raise Refusal("unknown_user", f"{email} is no user of {tenant}.")
+
+    def rename_user(self, email: str, name: str) -> None:
+        self._db.execute("UPDATE users SET name = ? WHERE email = ?", (name, email))
+
     def remove_user(self, tenant: str, email: str) -> None:
         with self.transaction():
             domains = self.tenant(tenant).domains
@@ -533,6 +565,15 @@ class Store:
                 (tenant, *values.values()),
             )
 
+    def membership(self, email: str) -> Membership | None:
+        """The tenant that an address is a user of. None as well while that one is locked."""
+        row = self._db.execute(
+            """SELECT users.* FROM users JOIN tenants ON tenants.name = users.tenant
+            WHERE users.email = ? AND tenants.locked_at IS NULL""",
+            (email,),
+        ).fetchone()
+        return None if row is None else _row_as(Membership, row)
+
     def start_session(self, session_hash: str, email: str, now: int, expires_at: int) -> None:
         """Stores a session, and deletes every one that has expired."""
         with self.transaction():
@@ -551,6 +592,18 @@ class Store:
 
     def end_session(self, session_hash: str) -> None:
         self._db.execute("DELETE FROM sessions WHERE hash = ?", (session_hash,))
+
+    def end_sessions_of_strangers(self, admins: Sequence[str]) -> None:
+        """Deletes the session of everybody who may not sign in any more: neither an admin nor a
+        user of a tenant that is not locked."""
+        self._db.execute(
+            f"""DELETE FROM sessions
+            WHERE email NOT IN ({", ".join("?" * len(admins))}) AND email NOT IN (
+                SELECT users.email FROM users JOIN tenants ON tenants.name = users.tenant
+                WHERE tenants.locked_at IS NULL
+            )""",
+            tuple(admins),
+        )
 
     def compact(self) -> None:
         """Writes the files of the database anew. Until then, what was deleted can be read in

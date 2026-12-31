@@ -160,6 +160,7 @@ class ReloadResponse(BaseModel):
 class TenantBundleInfo(BaseModel):
     name: str
     builtin: bool
+    colors: dict[str, str]
     templates: list[str]
 
 
@@ -215,7 +216,16 @@ class ExampleCarouselInfo(BaseModel):
 class GuideBundleInfo(BaseModel):
     name: str
     description: str
+    revision: str
+    colors: dict[str, str]
     carousel: ExampleCarouselInfo | None = None
+
+
+class CodeSampleInfo(BaseModel):
+    code: str
+    language: str | None
+    line_numbers: bool
+    highlight_lines: list[int]
 
 
 class GuideTemplateInfo(BaseModel):
@@ -223,7 +233,10 @@ class GuideTemplateInfo(BaseModel):
     bundle: str
     description: str
     accepts_image: bool = False
+    has_fallback_image: bool = False
+    themes: list[str]
     samples: dict[str, str]
+    code_sample: CodeSampleInfo | None = None
 
 
 class GuideResponse(BaseModel):

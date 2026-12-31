@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import type { TenantView } from "../api/schema";
 import { ACME, agreed, BUNDLES, STUDIO } from "./samples";
-import { open, refused } from "./server";
+import { open, refused, terms } from "./server";
 
 const REFUSAL = "contentgun-assets did not load the change: No bundle 'acme'.";
 
@@ -16,7 +16,7 @@ const box = (name: string) => screen.findByRole("checkbox", { name: new RegExp(`
 const button = (name: string) => screen.getByRole("button", { name });
 const dialog = () => within(screen.getByRole("dialog"));
 
-it("begins with the setup and links the other tabs", async () => {
+it("begins with the setup and links the other pages", async () => {
   const { user } = await open("/customers/acme", { "GET /api/tenants/acme": ACME });
   expect(await screen.findByRole("heading", { name: "Marken und Templates" })).toBeVisible();
   expect(screen.getByText("Corporate, aktiv")).toBeVisible();
@@ -213,6 +213,40 @@ it("adds a user, unless the plan is full", async () => {
   expect(sent[1]?.body).toEqual({ name: "Kim Acme", email: "kim@acme.example" });
 });
 
+it("changes the name and the address of a user", async () => {
+  const kim = { email: "kim@acme.example", name: "Kim Acme", role: "owner", created_at: 0 };
+  const answers = [refused(409, "email_taken", { tenant: "studio" }), { ...ACME, users: [kim] }];
+  const { user, sent } = await at("team", ACME, {
+    "POST /api/tenants/acme/users/change": () => answers.shift(),
+  });
+  await user.click(button("maria@acme.example bearbeiten"));
+  const [name, email] = [dialog().getByLabelText("Name"), dialog().getByLabelText("E-Mail")];
+  expect(name).toHaveValue("Maria Beispiel");
+  expect(email).toHaveValue("maria@acme.example");
+  await user.clear(name);
+  await user.type(name, "Kim Acme");
+  await user.clear(email);
+  await user.type(email, "kim@acme.example{Enter}");
+  expect(await dialog().findByText("Diese Adresse gehört schon zum Kunden studio.")).toBeVisible();
+  await user.click(dialog().getByRole("button", { name: "Speichern" }));
+  expect(await screen.findByRole("button", { name: "kim@acme.example bearbeiten" })).toBeVisible();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(sent[1]?.body).toEqual({
+    email: "maria@acme.example",
+    new_email: "kim@acme.example",
+    name: "Kim Acme",
+  });
+});
+
+it("begins with an empty form for the next user", async () => {
+  const { user } = await at("team", ACME);
+  await user.click(button("maria@acme.example bearbeiten"));
+  await user.click(dialog().getByRole("button", { name: "Abbrechen" }));
+  await user.click(button("User eintragen"));
+  expect(dialog().getByLabelText("Name")).toHaveValue("");
+  expect(dialog().getByLabelText("E-Mail")).toHaveValue("");
+});
+
 it("removes a user after asking, and says who can still get in", async () => {
   const { user, sent } = await at("team", ACME, {
     "POST /api/tenants/acme/users/remove": { ...ACME, users: ACME.users.slice(0, 1) },
@@ -223,13 +257,6 @@ it("removes a user after asking, and says who can still get in", async () => {
   expect(await screen.findByText("1 von 5 Usern")).toBeVisible();
   expect(sent[0]?.body).toEqual({ email: "jonas@acme.example" });
 });
-
-const terms = () =>
-  Object.fromEntries(
-    screen
-      .getAllByRole("term")
-      .map((term) => [term.textContent, term.nextElementSibling?.textContent]),
-  );
 
 it("shows what is agreed and what the plan has", async () => {
   const subscription = agreed({ price_cents: 9950, free_months: 2, ends_on: "2027-06-30" });

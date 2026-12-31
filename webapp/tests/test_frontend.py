@@ -1,6 +1,6 @@
 import pytest
 
-from tests.conftest import running
+from tests.conftest import running, settings_for
 
 
 @pytest.fixture
@@ -35,6 +35,15 @@ async def test_nothing_comes_from_another_server_and_nobody_frames_the_page(conf
     assert response.headers["X-Frame-Options"] == "DENY"
     assert response.headers["X-Content-Type-Options"] == "nosniff"
     assert response.headers["Referrer-Policy"] == "no-referrer"
+
+
+async def test_the_video_may_come_from_where_the_setting_says(tmp_path, config, built):
+    video = "https://media.contentgun.example:8443/help/setup.mp4"
+    async with running(settings_for(tmp_path, help_video_url=video), frontend=built) as client:
+        response = await client.get("/")
+    policy = response.headers["Content-Security-Policy"]
+    assert "media-src 'self' https://media.contentgun.example:8443; " in policy
+    assert policy.count("https://") == 1
 
 
 async def test_a_file_with_a_hash_in_its_name_is_kept(config, built):

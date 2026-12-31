@@ -3,7 +3,7 @@ import logging
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 
-from app.auth import CurrentTenant
+from app.auth import CurrentTenant, IsPreview
 from app.errors import ApiError
 from app.fetching import RemoteImages
 from app.files import Files, storage_missing, timestamp
@@ -30,7 +30,9 @@ NO_STORE = {"Cache-Control": "no-store"}
         }
     },
 )
-async def render(request: Request, payload: RenderRequest, tenant: CurrentTenant) -> Response:
+async def render(
+    request: Request, payload: RenderRequest, tenant: CurrentTenant, preview: IsPreview
+) -> Response:
     registry = tenant.registry
     pool = request.app.state.browser
     files: Files | None = request.app.state.files
@@ -50,9 +52,11 @@ async def render(request: Request, payload: RenderRequest, tenant: CurrentTenant
         card.spec, card.format, card.fields, image=card.image, icon=card.icon, code=card.code
     )
 
+    # The start of the line is what bin/usage in cg-infra counts as a card of the tenant.
     logger.info(
-        "Rendering tenant=%s template=%s format=%s output=%s headline_length=%d image_bytes=%d "
+        "%s tenant=%s template=%s format=%s output=%s headline_length=%d image_bytes=%d "
         "icon_bytes=%d code_lines=%d",
+        "Preview" if preview else "Rendering",
         tenant.name,
         card.spec.id,
         card.format.value,

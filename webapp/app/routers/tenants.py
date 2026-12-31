@@ -88,6 +88,14 @@ class NewUser(Input):
     name: Text
 
 
+class ChangedUser(Input):
+    """A user under the address so far, with the one from now on."""
+
+    email: Address
+    new_email: Address
+    name: Text
+
+
 class FormerUser(Input):
     email: Address
 
@@ -234,7 +242,13 @@ def add_user(name: str, body: NewUser, context: Context) -> TenantView:
     return context.make(name, change)
 
 
-# Not DELETE with the address in the path: paths end up in logs.
+# Neither PUT nor DELETE with the address in the path: paths end up in logs.
+@router.post("/{name}/users/change")
+def change_user(name: str, body: ChangedUser, context: Context) -> TenantView:
+    change = tenants.change_user(name, body.email, new_email=body.new_email, name=body.name)
+    return context.make(name, change)
+
+
 @router.post("/{name}/users/remove")
 def remove_user(name: str, body: FormerUser, context: Context) -> TenantView:
     return context.make(name, tenants.remove_user(name, body.email))

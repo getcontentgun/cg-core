@@ -73,7 +73,7 @@ if [[ ! -f "${project_dir}/.env" ]]; then
     fail ".env is missing." \
         "cp .env.example .env" \
         "then set INTERNAL_KEY to the one of the contentgun-assets at ASSETS_BASE_URL," \
-        "and ADMIN_EMAILS to your address"
+        "and ADMIN_EMAILS and CONTACT_EMAIL to your address"
 fi
 
 if ! state="$("${python}" - <<'PY'

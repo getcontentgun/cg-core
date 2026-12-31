@@ -1,6 +1,7 @@
 """The user interface that Vite has built. In development Vite serves it itself."""
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI
 from starlette.exceptions import HTTPException
@@ -19,16 +20,26 @@ HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
 }
-# Only for the page: the icon has a style of its own, which a browser may hold against it.
-POLICY = (
-    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; "
-    "connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
-)
+
+
+def _policy(video: str) -> str:
+    """What the page may load: the files of this host, and the video from wherever it is."""
+    parts = urlsplit(video)
+    media = f"'self' {parts.scheme}://{parts.netloc}" if video else "'self'"
+    return (
+        "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; "
+        f"img-src 'self'; media-src {media}; connect-src 'self'; form-action 'self'; "
+        "frame-ancestors 'none'; base-uri 'none'"
+    )
 
 
 class Frontend(StaticFiles):
     """An address that is no file is a page of the user interface, which finds out itself what to
     show there."""
+
+    def __init__(self, folder: Path, video: str):
+        super().__init__(directory=folder, html=True)
+        self._policy = _policy(video)
 
     async def get_response(self, path: str, scope: Scope) -> Response:
         try:
@@ -40,12 +51,13 @@ class Frontend(StaticFiles):
             response = await super().get_response(path, scope)
         kept = "public, max-age=31536000, immutable" if path.startswith(HASHED) else "no-cache"
         response.headers.update(HEADERS | {"Cache-Control": kept})
+        # Only for the page: the icon has a style of its own, which a browser may hold against it.
         if response.headers.get("Content-Type", "").startswith("text/html"):
-            response.headers["Content-Security-Policy"] = POLICY
+            response.headers["Content-Security-Policy"] = self._policy
         return response
 
 
-def add_frontend(app: FastAPI, folder: Path) -> None:
+def add_frontend(app: FastAPI, folder: Path, video: str) -> None:
     """Comes after every other route, because it answers what none of them does."""
 
     @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT"], include_in_schema=False)
@@ -53,4 +65,4 @@ def add_frontend(app: FastAPI, folder: Path) -> None:
         raise HTTPException(404)
 
     if folder.is_dir():
-        app.mount("/", Frontend(directory=folder, html=True))
+        app.mount("/", Frontend(folder, video))

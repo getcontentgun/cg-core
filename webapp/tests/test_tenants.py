@@ -70,10 +70,11 @@ def test_the_default_template_is_the_card_of_the_first_bundle(store):
 def test_addresses_and_domains_are_found_however_they_are_written(store):
     store.add_tenant(ACME)
     tenants.remove_user("acme", " Max@Acme.example")(store)
+    tenants.change_user("acme", "TEAM@acme.example ", new_email="Ada@New.example")(store)
     tenants.remove_domain("acme", "ACME.example")(store)
     tenants.add_domain("acme", "New.Acme.example ")(store)
     acme = store.tenant("acme")
-    assert [user.email for user in acme.users] == ["team@acme.example"]
+    assert [user.email for user in acme.users] == ["ada@new.example"]
     assert acme.domains == ("events.acme.example", "new.acme.example")
 
 

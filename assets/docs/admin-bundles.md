@@ -22,11 +22,23 @@ tenant. A key of a tenant is a `401`, its own included.
 {
   "ok": true,
   "bundles": [
-    { "name": "acme-brand", "builtin": false, "templates": ["acme-brand/card", "acme-brand/quote"] },
-    { "name": "demo", "builtin": true, "templates": ["demo/card", "demo/card-image"] }
+    {
+      "name": "acme-brand",
+      "builtin": false,
+      "colors": { "color-background": "#1e2a36", "color-accent": "#f2b33d" },
+      "templates": ["acme-brand/card", "acme-brand/quote"]
+    },
+    {
+      "name": "demo",
+      "builtin": true,
+      "colors": { "color-background": "#1e2a36", "color-accent": "#f2b33d" },
+      "templates": ["demo/card", "demo/card-image"]
+    }
   ]
 }
 ```
+
+`colors` is what [`GET /v1/guide`](guide.md) says about them.
 
 ## Example
 

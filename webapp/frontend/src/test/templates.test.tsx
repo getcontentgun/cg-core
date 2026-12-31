@@ -142,3 +142,18 @@ it("shows the admin the templates of a customer, below its name", async () => {
   await user.click(screen.getByRole("link", { name: "Alle Templates von Acme Events" }));
   expect(namesIn("Karten")).toEqual(["Karte", "Zitat"]);
 });
+
+it("keeps the brand of a customer that the admin has opened last", async () => {
+  const { user } = await open("/customers/acme/templates/acme-events", {
+    "GET /api/tenants/acme": ACME,
+    "GET /api/tenants/acme/templates": [brand("acme"), brand("acme-events")],
+  });
+  await screen.findByRole("navigation", { name: "Marken" });
+  await user.click(screen.getByRole("link", { name: "Team" }));
+  await user.click(screen.getByRole("link", { name: "Templates" }));
+  const brands = await screen.findByRole("navigation", { name: "Marken" });
+  expect(within(brands).getByRole("link", { name: "Acme Events" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+});

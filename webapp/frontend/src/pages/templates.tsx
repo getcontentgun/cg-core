@@ -1,19 +1,20 @@
 import { Link, useParams } from "react-router";
 import type { BrandView, Template } from "../api/schema";
 import { listed } from "../lib/format";
-import { cardsOf, nameOf, overviewFormatOf, purposeOf, slidesOf } from "../lib/templates";
+import { nameOf, overviewFormatOf, partsOf, purposeOf } from "../lib/templates";
 import { LinkedChoice } from "../ui/choice";
-import { Loading, PageTitle, Problem, Section } from "../ui/layout";
+import { Loading, PageTitle, Problem, Section, usePartOfPage } from "../ui/layout";
 import { Picture } from "../ui/picture";
 import { useBrands } from "./brands";
 import { NotFound } from "./not-found";
 
 const HOW = "Öffne ein Template, kopiere den Prompt und setz im Chat deinen Text ein.";
 
-/** All templates of a brand, by default of the first one. */
+/** All templates of a brand, by default of the current one. */
 export function Templates() {
-  const { brands, error, reload, nested } = useBrands();
-  const { bundle = brands?.[0]?.name } = useParams();
+  const { brands, current, error, reload, nested } = useBrands();
+  const { bundle = current?.name } = useParams();
+  usePartOfPage(brands !== undefined);
   if (!brands) {
     return (
       <>
@@ -29,8 +30,9 @@ export function Templates() {
   return (
     <>
       {nested ? <CustomerHead brand={brand} /> : <Head brand={brand} />}
-      <TemplateGrid title="Karten" brand={brand} templates={cardsOf(brand)} />
-      <TemplateGrid title="Karussell" brand={brand} templates={slidesOf(brand)} />
+      {partsOf(brand).map(({ id, title, templates }) => (
+        <TemplateGrid key={id} id={id} title={title} brand={brand} templates={templates} />
+      ))}
     </>
   );
 }
@@ -73,17 +75,15 @@ function CustomerHead({ brand }: { brand: BrandView }) {
 }
 
 interface TemplateGridProps {
+  id: string;
   title: string;
   brand: BrandView;
   templates: Template[];
 }
 
-function TemplateGrid({ title, brand, templates }: TemplateGridProps) {
-  if (templates.length === 0) {
-    return null;
-  }
+function TemplateGrid({ id, title, brand, templates }: TemplateGridProps) {
   return (
-    <Section title={title}>
+    <Section id={id} title={title}>
       <ul className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-[repeat(auto-fill,minmax(220px,1fr))] sm:gap-x-7 sm:gap-y-8">
         {templates.map((template) => (
           <TemplateCard key={template.id} brand={brand} template={template} />

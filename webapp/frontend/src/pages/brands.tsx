@@ -1,4 +1,5 @@
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { useMatch } from "react-router";
 import { call } from "../api/client";
 import { useRemote } from "../api/hooks";
 import type { BrandView } from "../api/schema";
@@ -17,6 +18,8 @@ interface Place {
 interface Brands extends Place {
   /** Each with a title. Undefined until they are loaded. */
   brands: BrandView[] | undefined;
+  /** The one in the address, or else the one that was opened last. */
+  current: BrandView | undefined;
   error: unknown;
   reload: () => void;
   /** There is nothing but the Default-Bundle yet. */
@@ -42,6 +45,24 @@ function titled(brands: BrandView[], company: string): BrandView[] {
   }));
 }
 
+/** The browser keeps the brand that was opened last for the next visit. Before that, and when it is
+ * gone, the first one takes its place. */
+function useCurrent(brands: BrandView[] | undefined, pages: string): BrandView | undefined {
+  const kept = `brand${pages}`;
+  const [last, setLast] = useState(() => localStorage.getItem(kept));
+  const address = useMatch(`${pages}/templates/:bundle/*`);
+  const called = (wanted?: string | null) => brands?.find(({ name }) => name === wanted);
+  const opened = called(address?.params.bundle);
+  const name = opened?.name;
+  useEffect(() => {
+    if (name) {
+      localStorage.setItem(kept, name);
+      setLast(name);
+    }
+  }, [kept, name]);
+  return opened ?? called(last) ?? brands?.[0];
+}
+
 interface BrandsProviderProps extends Place {
   load: () => Promise<BrandView[]>;
   company: string;
@@ -52,9 +73,11 @@ interface BrandsProviderProps extends Place {
 export function BrandsProvider(props: BrandsProviderProps) {
   const { load, company, hasBundles, children, ...place } = props;
   const { data, error, reload } = useRemote(load);
+  const brands = data && titled(data, company);
   const value = {
     ...place,
-    brands: data && titled(data, company),
+    brands,
+    current: useCurrent(brands, place.pages),
     error,
     reload,
     waiting: !hasBundles && data?.length === 1,

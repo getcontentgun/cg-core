@@ -1,11 +1,12 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import type { Me, MyTenant } from "../api/schema";
-import { ACCOUNT, ACME, ADMIN, brand, MARIA } from "./samples";
+import { ACCOUNT, ACME, ADMIN, brand, MARIA, template } from "./samples";
 import { open } from "./server";
 
 const TENANT = MARIA.tenant as MyTenant;
 const MEMBER: Me = { ...MARIA, tenant: { ...TENANT, role: "member" } };
+const SEVERAL = { "GET /api/templates": [brand("acme"), brand("acme-events")] };
 
 const as = (me: Me, answers = {}) => ({
   "GET /api/me": me,
@@ -23,11 +24,12 @@ const linksIn = (place: HTMLElement) =>
 const menu = () => screen.getByRole("navigation", { name: "Hauptmenü" });
 const below = (label: string) => screen.getByRole("list", { name: label });
 const link = (name: string) => within(menu()).getByRole("link", { name });
+const partOfPage = (title: string) => screen.getByRole("heading", { name: title }).parentElement;
 
 it("begins with the templates for a user and with the customers for the admin", async () => {
   await open("/", as(MARIA));
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Acme GmbH");
-  expect(linksIn(menu())).toEqual(["Templates", "Hilfe"]);
+  expect(linksIn(menu())).toEqual(["Templates", "Karten", "Karussell", "Hilfe"]);
   cleanup();
   await open("/", as(ADMIN));
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Kunden");
@@ -113,9 +115,28 @@ it("has the parts of the help in the menu, as far as there are any", async () =>
   expect(linksIn(below("Hilfe"))).toEqual(["Einrichten", "Im Chat"]);
 });
 
+it("has the parts of the templates in the menu, as far as the brand has any", async () => {
+  const cardsOnly = brand("acme-events", { templates: [template("acme-events/card")] });
+  const { user } = await open(
+    "/templates",
+    as(MARIA, { "GET /api/templates": [brand("acme"), cardsOnly] }),
+  );
+  expect(linksIn(below("Templates"))).toEqual(["Karten", "Karussell"]);
+  await user.click(link("Karussell"));
+  expect(partOfPage("Karussell")).toHaveFocus();
+  await user.click(link("Acme Events"));
+  expect(linksIn(below("Templates"))).toEqual(["Karten"]);
+  await user.click(link("Hilfe"));
+  expect(screen.queryByRole("list", { name: "Templates" })).not.toBeInTheDocument();
+});
+
+it("goes to the part of the templates in the address once they are loaded", async () => {
+  await open("/templates#carousel", as(MARIA));
+  await waitFor(() => expect(partOfPage("Karussell")).toHaveFocus());
+});
+
 it("has the brands in the menu once there are several", async () => {
-  const several = { "GET /api/templates": [brand("acme"), brand("acme-events")] };
-  const { user } = await open("/templates", as(MARIA, several));
+  const { user } = await open("/templates", as(MARIA, SEVERAL));
   expect(linksIn(below("Marken"))).toEqual(["Acme", "Acme Events"]);
   expect(link("Acme")).toHaveAttribute("aria-current", "page");
   await user.click(link("Acme Events"));
@@ -124,4 +145,28 @@ it("has the brands in the menu once there are several", async () => {
   cleanup();
   await open("/templates", as(MARIA));
   expect(screen.queryByRole("list", { name: "Marken" })).not.toBeInTheDocument();
+});
+
+it("keeps the brand that was opened last, on every page and for the next visit", async () => {
+  const { user } = await open("/templates", as(MARIA, SEVERAL));
+  await user.click(link("Acme Events"));
+  await user.click(link("Hilfe"));
+  expect(link("Acme Events")).toHaveAttribute("aria-current", "true");
+  expect(link("Acme")).not.toHaveAttribute("aria-current");
+  await user.click(link("Templates"));
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Acme Events");
+  await user.click(link("Karten"));
+  expect(link("Acme Events")).toHaveAttribute("aria-current", "page");
+  cleanup();
+  await open("/", as(MARIA, SEVERAL));
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Acme Events");
+  expect(link("Acme Events")).toHaveAttribute("aria-current", "page");
+});
+
+it("begins with the first brand again when the one that was opened last is gone", async () => {
+  await open("/templates/acme-events", as(MARIA, SEVERAL));
+  cleanup();
+  const others = { "GET /api/templates": [brand("acme"), brand("acme-jobs")] };
+  await open("/templates", as(MARIA, others));
+  expect(link("Acme")).toHaveAttribute("aria-current", "page");
 });

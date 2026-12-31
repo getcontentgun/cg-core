@@ -172,8 +172,15 @@ export function cardsOf({ templates }: BrandView): Template[] {
 }
 
 /** Those that make a carousel. */
-export const slidesOf = ({ templates }: BrandView): Template[] =>
+const slidesOf = ({ templates }: BrandView): Template[] =>
   Object.keys(SLIDES).flatMap((wanted) => templates.filter(({ name }) => name === wanted));
+
+/** The parts of the page with the templates of a brand, by the end of their address. */
+export const partsOf = (brand: BrandView) =>
+  [
+    { id: "cards", title: "Karten", templates: cardsOf(brand) },
+    { id: "carousel", title: "Karussell", templates: slidesOf(brand) },
+  ].filter(({ templates }) => templates.length > 0);
 
 const sampleOf = ({ samples }: Template, field: string) =>
   NOT_IN_PROMPT.includes(field) ? "" : (samples[field] ?? "").trim();

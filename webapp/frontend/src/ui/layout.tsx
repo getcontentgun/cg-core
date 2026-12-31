@@ -30,6 +30,19 @@ export function useArrival<E extends HTMLElement>(wanted = true) {
   return ref;
 }
 
+/** Goes to the part of the page that the address names, as soon as it is there, and also when a link
+ * names it again. */
+export function usePartOfPage(there = true) {
+  const location = useLocation();
+  useEffect(() => {
+    if (there) {
+      const part = document.getElementById(location.hash.slice(1));
+      part?.scrollIntoView();
+      part?.focus({ preventScroll: true });
+    }
+  }, [location, there]);
+}
+
 interface PageTitleProps {
   children: string;
   /** For a page with a field to begin with. */

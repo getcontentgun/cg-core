@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { TOPICS, type Topic } from "../lib/help";
+import { partsOf } from "../lib/templates";
 import { BrandSign } from "../ui/brand-sign";
 import { CustomersIcon, HelpIcon, SettingsIcon, TemplatesIcon } from "../ui/icons";
 import { useBrands } from "./brands";
@@ -43,6 +44,7 @@ export function Sidebar({ onCustomerPlace }: SidebarProps) {
           <Item to="/templates" icon={<TemplatesIcon />} current={isAt("/templates")}>
             Templates
           </Item>
+          {isAt("/templates") && <TemplateItems />}
           <Item to="/help" icon={<HelpIcon />} current={isAt("/help")}>
             Hilfe
           </Item>
@@ -64,7 +66,7 @@ export function Sidebar({ onCustomerPlace }: SidebarProps) {
               </SubMenu>
             </>
           )}
-          <BrandItems />
+          <BrandItems atTemplates={isAt("/templates")} />
         </>
       )}
     </nav>
@@ -141,7 +143,33 @@ export function SubItem({ to, children }: { to: string; children: ReactNode }) {
   );
 }
 
-/** They all are on one page, so none of them is the current one. */
+/** A part of a page. They all are on that one page, so none of them is the current one. */
+function PartItem({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <li>
+      <Link to={to} className={`${SUB_ITEM} wide:pl-11`}>
+        {children}
+      </Link>
+    </li>
+  );
+}
+
+function TemplateItems() {
+  const { current } = useBrands();
+  if (!current) {
+    return null;
+  }
+  return (
+    <SubMenu label="Templates">
+      {partsOf(current).map(({ id, title }) => (
+        <PartItem key={id} to={`/templates#${id}`}>
+          {title}
+        </PartItem>
+      ))}
+    </SubMenu>
+  );
+}
+
 function HelpItems() {
   const { brands, hasApi } = useBrands();
   const there: Record<Topic, boolean> = {
@@ -155,25 +183,21 @@ function HelpItems() {
       {(Object.keys(TOPICS) as Topic[])
         .filter((topic) => there[topic])
         .map((topic) => (
-          <li key={topic}>
-            <Link to={`/help#${topic}`} className={`${SUB_ITEM} wide:pl-11`}>
-              {TOPICS[topic]}
-            </Link>
-          </li>
+          <PartItem key={topic} to={`/help#${topic}`}>
+            {TOPICS[topic]}
+          </PartItem>
         ))}
     </SubMenu>
   );
 }
 
 /** Only for a customer with several of them. On a phone they belong to the templates. */
-function BrandItems() {
-  const { brands = [] } = useBrands();
-  const { pathname } = useLocation();
-  const [, page, opened = brands[0]?.name] = pathname.split("/");
-  const atTemplates = page === "templates";
+function BrandItems({ atTemplates }: { atTemplates: boolean }) {
+  const { brands = [], current } = useBrands();
   if (brands.length < 2) {
     return null;
   }
+  const mark = atTemplates ? "page" : "true";
   return (
     <SubMenu
       label="Marken"
@@ -184,8 +208,8 @@ function BrandItems() {
         <li key={name}>
           <Link
             to={`/templates/${name}`}
-            aria-current={atTemplates && name === opened ? "page" : undefined}
-            className={`${SUB_ITEM} aria-[current=page]:font-medium`}
+            aria-current={name === current?.name ? mark : undefined}
+            className={`${SUB_ITEM} aria-[current]:font-medium`}
           >
             <BrandSign colors={colors} />
             {title}

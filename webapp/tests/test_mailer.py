@@ -15,7 +15,7 @@ SMTP = {
     "smtp_host": "smtp.example",
 }
 NOON = datetime(2026, 7, 1, 12, 30, tzinfo=UTC).timestamp()
-LOGIN = Login("id", ADMIN, "ABCD", NOON, code="12345678")
+LOGIN = Login("id", ADMIN, "ABCD", NOON, code="123456")
 
 
 class MailServer:
@@ -76,7 +76,7 @@ def test_the_mail_has_the_code_and_says_how_long_it_works(tmp_path, server, capl
     assert message["Subject"] == "Dein Anmeldecode für ContentGun"
     assert message["Auto-Submitted"] == "auto-generated"
     body = message.get_content()
-    assert "\n1234 5678\n" in body
+    assert "\n123456\n" in body
     assert "Kennung der Anmeldung: ABCD" in body
     # Where the customers are, so in summer two hours ahead of UTC.
     assert "gilt bis 14:30 Uhr" in body
@@ -113,6 +113,6 @@ def test_a_mail_that_fails_is_logged_without_the_address(tmp_path, server, caplo
 def test_mail_console_writes_the_code_to_the_log(tmp_path, server, caplog):
     Mailer(settings_for(tmp_path)).send_code(LOGIN)
     assert caplog.messages == [
-        "MAIL=console, so no mail goes out. The code for the sign-in ABCD is 12345678."
+        "MAIL=console, so no mail goes out. The code for the sign-in ABCD is 123456."
     ]
     assert server.steps == []

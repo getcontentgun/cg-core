@@ -184,7 +184,6 @@ async def test_a_whole_sign_in_leaves_no_secret_in_the_log(caplog):
         signed_in.registered["client_id"],
         signed_in.registered["client_secret"],
         code,
-        f"{code[:4]} {code[4:]}",
         ADDRESS,
         remote_config().secret,
     ]

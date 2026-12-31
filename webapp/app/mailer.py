@@ -44,7 +44,7 @@ def code_mail(login: Login, sender: str) -> EmailMessage:
     message["Auto-Submitted"] = "auto-generated"
     message.set_content(
         CODE_BODY.format(
-            code=f"{login.code[:4]} {login.code[4:]}",
+            code=login.code,
             reference=login.reference,
             time=f"{datetime.fromtimestamp(login.expires, LOCAL_ZONE):%H:%M}",
         )

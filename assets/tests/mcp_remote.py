@@ -40,7 +40,7 @@ CLAUDE_REGISTRATION = {
     "scope": "cards offline_access",
     "application_type": "web",
 }
-CODE_IN_MAIL = re.compile(r"(\d{4}) (\d{4})")
+CODE_IN_MAIL = re.compile(r"\b\d{6}\b")
 
 
 def remote_config(**changes: Any) -> RemoteConfig:
@@ -99,7 +99,7 @@ class Outbox:
     def code(self, index: int = -1) -> str:
         match = CODE_IN_MAIL.search(self.messages[index].get_content())
         assert match is not None, "The mail carries no code."
-        return match.group(1) + match.group(2)
+        return match.group()
 
 
 @dataclass

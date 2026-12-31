@@ -15,7 +15,7 @@ for the Claude desktop app and writes files there.
    `https://mcp.contentgun.de/mcp`, and connects.
 2. Claude reads the metadata, registers itself as an OAuth client and opens the sign-in page of
    this server in the browser.
-3. The user types an address. If it belongs to a tenant, a mail with an eight-digit code goes out.
+3. The user types an address. If it belongs to a tenant, a mail with a six-digit code goes out.
 4. The user types the code into the same page. The page returns to Claude, which exchanges the
    result for tokens and calls the tools with them.
 

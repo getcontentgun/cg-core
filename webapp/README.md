@@ -53,7 +53,7 @@ get in as long as it is not locked, and see their own tenant only. An address ca
 of a tenant is for claude.ai alone: whoever signs in here has been entered one by one.
 
 1. The address. The answer is the same for every one, so that the page tells nobody who may sign in.
-2. The code of eight digits that goes to the address by mail. It works once and for 15 minutes, and
+2. The code of six digits that goes to the address by mail. It works once and for 15 minutes, and
    five wrong ones end the sign-in. An address gets three codes in 15 minutes and ten a day.
 
 A session lasts 30 days. Every request checks again whether its address may be there. So a user who

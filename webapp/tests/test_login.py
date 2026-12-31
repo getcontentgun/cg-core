@@ -57,7 +57,7 @@ async def finish(client, started, code):
 
 
 def wrong(code):
-    return "00000000" if code != "00000000" else "11111111"
+    return "000000" if code != "000000" else "111111"
 
 
 def sessions_of(store):
@@ -70,11 +70,11 @@ async def test_an_admin_signs_in_with_the_code_from_the_mail(config, store, outb
         before = await client.get("/api/me")
         started = await start(client, "  Admin@ContentGun.example ")
         (login,) = outbox
-        finished = await finish(client, started, f"{login.code[:4]} {login.code[4:]}")
+        finished = await finish(client, started, f"{login.code[:3]} {login.code[3:]}")
         after = await client.get("/api/me")
     assert (before.status_code, before.json()["error"]) == (401, "Unauthorized.")
     assert started.json() == {"id": login.id, "reference": login.reference}
-    assert re.fullmatch(r"\d{8}", login.code) and re.fullmatch(r"[A-Z2-9]{4}", login.reference)
+    assert re.fullmatch(r"\d{6}", login.code) and re.fullmatch(r"[A-Z2-9]{4}", login.reference)
     assert finished.json() == after.json() == me(ADMIN, is_admin=True)
     assert after.headers["Cache-Control"] == "no-store"
 
@@ -143,8 +143,8 @@ async def test_an_address_that_may_not_sign_in_sees_the_same(config, store, outb
             await start(client)
         answers.append(held_back := await start(client))
         assert len(outbox) == 3
-        checked = [await finish(client, answer, "12345678") for answer in answers]
-        dashes = await finish(client, held_back, "--------")
+        checked = [await finish(client, answer, "123456") for answer in answers]
+        dashes = await finish(client, held_back, "------")
     assert {answer.status_code for answer in answers} == {200}
     assert {tuple(answer.json()) for answer in answers} == {("id", "reference")}
     assert {len(answer.content) for answer in answers} == {len(answers[0].content)}
@@ -343,7 +343,7 @@ async def test_the_log_names_nobody_in_full(config, caplog):
     caplog.set_level(logging.INFO)
     async with running(config) as client:
         started = await start(client)
-        code = re.search(r"The code for the sign-in \w{4} is (\d{8})\.", caplog.text).group(1)
+        code = re.search(r"The code for the sign-in \w{4} is (\d{6})\.", caplog.text).group(1)
         await finish(client, started, code)
         await start(client, "nobody@studio.example")
     assert "a…@contentgun.example has signed in." in caplog.text

@@ -22,12 +22,12 @@ it("signs in with the code and then shows the page that was asked for", async ()
   const { user, sent } = await open("/customers/acme/team", LOGIN);
   const code = await askForCode(user);
   expect(screen.getByText(/Kennung dieser Anmeldung: K7QX/)).toBeVisible();
-  await user.type(code, "1234 5678{Enter}");
+  await user.type(code, "123 456{Enter}");
   expect(await screen.findByRole("heading", { name: "Acme GmbH" })).toBeVisible();
   expect(screen.getByRole("heading", { name: "Team" })).toBeVisible();
   expect(sent).toEqual([
     { route: "POST /api/login", body: { email: "admin@contentgun.example" } },
-    { route: "POST /api/login/code", body: { id: "login-1", code: "1234 5678" } },
+    { route: "POST /api/login/code", body: { id: "login-1", code: "123 456" } },
   ]);
 });
 
@@ -38,7 +38,7 @@ it("counts the attempts, and begins again when the sign-in is over", async () =>
   ];
   const { user } = await open("/", { ...LOGIN, "POST /api/login/code": () => refusals.shift() });
   const code = await askForCode(user);
-  await user.type(code, "11111111{Enter}");
+  await user.type(code, "111111{Enter}");
   expect(await screen.findByText("Der Code stimmt nicht. Noch 1 Versuch.")).toBeVisible();
   expect(code).toHaveFocus();
   expect(code).toBeInvalid();
@@ -74,7 +74,7 @@ it("asks for a new sign-in as soon as the session is over", async () => {
     "PUT /api/tenants/acme/modules/api": UNAUTHORIZED,
   });
   await user.click(await screen.findByRole("switch", { name: "API" }));
-  await user.type(await askForCode(user), "12345678{Enter}");
+  await user.type(await askForCode(user), "123456{Enter}");
   expect(await screen.findByRole("heading", { name: "Acme GmbH" })).toBeVisible();
 });
 

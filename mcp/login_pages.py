@@ -222,7 +222,6 @@ async def read_form(request: Request) -> dict[str, str]:
 
 def code_mail(outgoing: Outgoing, language: str, sender: str) -> EmailMessage:
     texts = TEXTS[language]
-    code = f"{outgoing.code[:4]} {outgoing.code[4:]}"
     message = EmailMessage()
     message["Subject"] = texts["mail_subject"]
     message["From"] = sender
@@ -233,7 +232,7 @@ def code_mail(outgoing: Outgoing, language: str, sender: str) -> EmailMessage:
     message.set_content(
         texts["mail_body"].format(
             client=outgoing.client_label,
-            code=code,
+            code=outgoing.code,
             reference=outgoing.reference,
             time=datetime.fromtimestamp(outgoing.expires, UTC).strftime("%H:%M"),
         )

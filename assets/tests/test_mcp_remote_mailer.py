@@ -52,7 +52,7 @@ def message() -> EmailMessage:
     mail["To"] = ADDRESS
     mail["From"] = "ContentGun <login@contentgun.test>"
     mail["Subject"] = "Your ContentGun sign-in code"
-    mail.set_content("Your code: 1234 5678\n")
+    mail.set_content("Your code: 123456\n")
     return mail
 
 
@@ -107,7 +107,7 @@ async def test_the_console_writes_the_whole_mail():
     stream = io.StringIO()
     await ConsoleMailer(stream).send(message())
     assert f"To: {ADDRESS}" in stream.getvalue()
-    assert "Your code: 1234 5678" in stream.getvalue()
+    assert "Your code: 123456" in stream.getvalue()
 
 
 def test_the_mailer_follows_the_settings():

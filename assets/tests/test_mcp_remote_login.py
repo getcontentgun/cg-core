@@ -69,7 +69,7 @@ async def test_every_login_page_forbids_framing_scripts_and_caching():
         pages = [
             await remote.client.get("/login", params={"txn": txn}),
             await submit_address(remote.client, txn),
-            await submit_code(remote.client, txn, "00000000"),
+            await submit_code(remote.client, txn, "000000"),
             await remote.client.get("/login", params={"txn": "nope"}),
         ]
     for page in pages:
@@ -119,7 +119,7 @@ async def test_a_known_address_gets_one_mail_with_the_code_in_the_language_of_th
     assert not re.search(r"\d", message["Subject"])
     assert message["Auto-Submitted"] == "auto-generated"
     assert "Claude (claude.ai) möchte sich mit ContentGun verbinden" in body
-    assert re.search(r"Ihr Code: \d{4} \d{4}", body)
+    assert re.search(r"Ihr Code: \d{6}\n", body)
     assert f"Kennung der Anmeldung: {reference}" in body
     assert re.search(r"gilt bis \d\d:\d\d UTC", body)
     assert "Geben Sie den Code niemals weiter" in body
@@ -155,7 +155,7 @@ async def test_the_right_code_returns_to_claude_with_code_and_state():
         _, _, txn = await start(remote)
         await submit_address(remote.client, txn)
         code = remote.outbox.code()
-        response = await submit_code(remote.client, txn, f"{code[:4]} {code[4:]}")
+        response = await submit_code(remote.client, txn, f"{code[:3]} {code[3:]}")
         again = await submit_code(remote.client, txn, code)
     callback = callback_of(response)
     assert callback["state"] == STATE
@@ -168,7 +168,7 @@ async def test_the_code_may_be_typed_with_a_hyphen():
         _, _, txn = await start(remote)
         await submit_address(remote.client, txn)
         code = remote.outbox.code()
-        response = await submit_code(remote.client, txn, f"{code[:4]}-{code[4:]}")
+        response = await submit_code(remote.client, txn, f"{code[:3]}-{code[3:]}")
     assert response.status_code == 303
 
 
@@ -177,7 +177,7 @@ async def test_five_wrong_codes_lock_the_sign_in():
         _, _, txn = await start(remote)
         await submit_address(remote.client, txn, **GERMAN)
         code = remote.outbox.code()
-        wrong = "00000000" if code != "00000000" else "11111111"
+        wrong = "000000" if code != "000000" else "111111"
         answers = [await submit_code(remote.client, txn, wrong, **GERMAN) for _ in range(5)]
         late = await submit_code(remote.client, txn, code)
     assert [answer.status_code for answer in answers] == [400, 400, 400, 400, 429]
@@ -192,9 +192,9 @@ async def test_another_address_does_not_reset_the_attempts():
         _, _, txn = await start(remote)
         await submit_address(remote.client, txn)
         for _ in range(3):
-            await submit_code(remote.client, txn, "--------")
+            await submit_code(remote.client, txn, "------")
         await submit_address(remote.client, txn, OTHER)
-        await submit_code(remote.client, txn, "--------")
+        await submit_code(remote.client, txn, "------")
         locked = await submit_code(remote.client, txn, remote.outbox.code())
     assert locked.status_code == 429
 
@@ -231,7 +231,7 @@ async def test_a_sign_in_without_a_mail_takes_no_code():
         await submit_address(remote.client, txn, "nobody@acme.example")
         answers = [
             await submit_code(remote.client, txn, value)
-            for value in ("--------", "00000000", "", "é" * 8)
+            for value in ("------", "000000", "", "é" * 6)
         ]
     assert [answer.status_code for answer in answers] == [400, 400, 400, 400]
 
@@ -249,7 +249,7 @@ async def test_the_code_of_one_sign_in_does_not_open_another():
 async def test_a_code_before_an_address_shows_the_address_form():
     async with running() as remote:
         _, _, txn = await start(remote)
-        response = await submit_code(remote.client, txn, "12345678")
+        response = await submit_code(remote.client, txn, "123456")
     assert response.status_code == 200
     assert 'name="email"' in response.text
 

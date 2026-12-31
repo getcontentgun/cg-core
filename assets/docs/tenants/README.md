@@ -105,7 +105,7 @@ bundles/                 the built-in bundles, in the repository and in the imag
 
 - A tenant sees the built-in bundles and the bundles in its folder. With a `bundles` list it sees only the listed ones, which may leave out `demo`.
 - A tenant without a folder, or with an empty one, has the built-in bundles only.
-- Every bundle in a folder of a tenant is loaded and validated at startup, listed or not. To park one, give its folder a name that starts with `_`.
+- Every bundle in a folder of a tenant is loaded and validated at startup, listed or not. To park one, give its folder a name that starts with `_`. [`GET /v1/admin/tenants/<name>/bundles`](../admin-bundles.md) shows them all.
 - A bundle of a tenant must not have the name of a built-in bundle, or the service refuses to start: an id such as `demo/card` has to mean the same template for everyone.
 - Every folder in `BUNDLES_DIR` must belong to a tenant. Folders whose names start with `_` or `.` are skipped, files are ignored.
 - The format of a bundle is the same as before, see [Template bundles](../bundles/README.md). The built-in bundles are loaded once and shared by every tenant.

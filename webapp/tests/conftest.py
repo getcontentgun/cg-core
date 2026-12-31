@@ -31,8 +31,11 @@ import httpx  # noqa: E402
 import pytest  # noqa: E402
 from asgi_lifespan import LifespanManager  # noqa: E402
 
+from app import assets as assets_module  # noqa: E402
 from app import tenants_file  # noqa: E402
 from app.config import Settings  # noqa: E402
+from app.login import Login  # noqa: E402
+from app.mailer import Mailer  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.store import (  # noqa: E402
     MONTH,
@@ -47,6 +50,8 @@ from app.store import (  # noqa: E402
 )
 
 NOW = 1_798_100_000
+SITE = "https://app.contentgun.example"
+ADMIN = "admin@contentgun.example"
 REFUSAL = "Nothing was reloaded, the tenants and bundles in use stay active. No bundle 'acme'."
 
 
@@ -101,32 +106,63 @@ def settings_for(tmp_path: Path, **changes: Any) -> Settings:
 
 
 class FakeAssets:
-    """The contentgun-assets behind the tenants file. It answers a reload with 200, or with what is
-    next in answers, a status or an error, and keeps what the file said each time."""
+    """The contentgun-assets behind the webapp. It answers with 200, or with what is next in
+    answers, a status or an error, and keeps what the tenants file said at each reload. Its bundles
+    are the same for every tenant."""
 
     def __init__(self, path: Path) -> None:
         self._path = path
         self.answers: list[int | BaseException] = []
         self.loaded: list[bytes | None] = []
+        self.asked: list[str] = []
+        self.bundles = [
+            {"name": "acme", "builtin": False, "templates": ["acme/card", "acme/quote"]},
+            {"name": "demo", "builtin": True, "templates": ["demo/card"]},
+        ]
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
-        assert (request.method, request.url.path) == ("POST", "/v1/admin/reload")
         assert request.headers["Authorization"] == f"Bearer {INTERNAL_KEY}"
-        self.loaded.append(self._path.read_bytes() if self._path.exists() else None)
+        if (request.method, request.url.path) == ("POST", "/v1/admin/reload"):
+            self.loaded.append(self._path.read_bytes() if self._path.exists() else None)
+            body = {"ok": True, "tenants": []}
+        else:
+            assert request.method == "GET"
+            self.asked.append(request.url.path)
+            body = {"ok": True, "bundles": self.bundles}
         answer = self.answers.pop(0) if self.answers else 200
         if isinstance(answer, BaseException):
             raise answer
-        body = {"ok": True, "tenants": []} if answer == 200 else {"ok": False, "error": REFUSAL}
-        return httpx.Response(answer, json=body)
+        return httpx.Response(answer, json=body if answer == 200 else {"error": REFUSAL})
+
+
+class Clock:
+    def __init__(self, now: float = NOW):
+        self.now = now
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
 
 
 @asynccontextmanager
-async def running(config: Settings) -> AsyncIterator[httpx.AsyncClient]:
-    app = create_app(config)
+async def running(config: Settings, **options: Any) -> AsyncIterator[httpx.AsyncClient]:
+    """The service as a browser reaches it. Without a frontend, unless the test brings one."""
+    app = create_app(config, **({"frontend": Path("missing")} | options))
     async with LifespanManager(app) as manager:
         transport = httpx.ASGITransport(app=manager.app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        async with httpx.AsyncClient(
+            transport=transport, base_url=SITE, headers={"Origin": SITE}
+        ) as client:
             yield client
+
+
+async def sign_in(client: httpx.AsyncClient, outbox: list[Login], email: str = ADMIN) -> None:
+    started = await client.post("/api/login", json={"email": email})
+    body = {"id": started.json()["id"], "code": outbox[-1].code}
+    response = await client.post("/api/login/code", json=body)
+    assert response.status_code == 200
 
 
 @pytest.fixture(autouse=True)
@@ -157,13 +193,21 @@ def store(config):
 @pytest.fixture
 def assets(config, monkeypatch):
     service = FakeAssets(config.tenants_file)
-    new_client = tenants_file.new_client
+    new_client = assets_module.new_client
     monkeypatch.setattr(
-        tenants_file,
+        assets_module,
         "new_client",
-        lambda config: new_client(config, httpx.MockTransport(service)),
+        lambda *arguments: new_client(*arguments, transport=httpx.MockTransport(service)),
     )
     return service
+
+
+@pytest.fixture
+def outbox(monkeypatch):
+    """The sign-ins whose code went out by mail."""
+    sent: list[Login] = []
+    monkeypatch.setattr(Mailer, "send_code", lambda self, login: sent.append(login))
+    return sent
 
 
 def fill(store: Store, config: Settings, *tenants: Tenant) -> bytes:

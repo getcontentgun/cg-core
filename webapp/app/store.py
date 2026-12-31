@@ -7,9 +7,10 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
-from typing import TextIO
+from typing import Literal, TextIO
 
 from app.config import Settings
+from app.errors import Refusal
 
 DATABASE = "webapp.sqlite3"
 SIDE_FILES = ("", "-wal", "-shm")
@@ -111,6 +112,14 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
             ('corporate', 'Corporate', 14900, 149000, 3, 5, 2000, 1, 1, 1),
             ('agency', 'Agency', 29900, 299000, NULL, 10, 10000, 1, 1, 1)""",
     ),
+    (
+        """CREATE TABLE sessions (
+            hash TEXT PRIMARY KEY,
+            email TEXT NOT NULL,
+            created_at BIGINT NOT NULL,
+            expires_at BIGINT NOT NULL
+        )""",
+    ),
 )
 
 
@@ -158,7 +167,7 @@ class Subscription:
     """The plan of a tenant with what was agreed. The days are written YYYY-MM-DD."""
 
     plan: str
-    period: str
+    period: Literal["month", "year"]
     price_cents: int
     starts_on: str
     free_months: int
@@ -205,8 +214,8 @@ class Tenant:
 
 
 class Store:
-    """The tenants and the catalog of plans in one SQLite file. The service and the admin commands
-    open it side by side."""
+    """The tenants, the catalog of plans and the sessions in one SQLite file. The service and the
+    admin commands open it side by side, and every request opens it for itself."""
 
     def __init__(self, path: Path):
         self.path = path
@@ -214,7 +223,10 @@ class Store:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch(mode=0o600)
-            self._db = sqlite3.connect(path, timeout=BUSY_TIMEOUT_S, isolation_level=None)
+            # A request goes from thread to thread, but never through two of them at once.
+            self._db = sqlite3.connect(
+                path, timeout=BUSY_TIMEOUT_S, isolation_level=None, check_same_thread=False
+            )
             self._db.row_factory = sqlite3.Row
             self._db.execute("PRAGMA journal_mode = WAL")
             # NORMAL may lose the last commits in a power cut, and the tenants file would be ahead
@@ -316,10 +328,9 @@ class Store:
         for tenant in tenants:
             if tenant.name == name:
                 return tenant
-        if not tenants:
-            raise RuntimeError(f"No tenant is called {name!r}. The database has none yet.")
         known = ", ".join(tenant.name for tenant in tenants)
-        raise RuntimeError(f"No tenant is called {name!r}. Known are {known}.")
+        rest = f"Known are {known}." if tenants else "The database has none yet."
+        raise Refusal("unknown_tenant", f"No tenant is called {name!r}. {rest}")
 
     def _by_tenant(self, table: str, make: Callable[[sqlite3.Row], object]) -> dict[str, tuple]:
         """What a table has about each tenant, in the order it came."""
@@ -349,14 +360,18 @@ class Store:
             f"SELECT tenant FROM {table} WHERE {column} = ?", (value,)
         ).fetchone()
         if row is not None and row["tenant"] != tenant:
-            raise RuntimeError(f"{what} belongs to the tenant {row['tenant']} already.")
+            raise Refusal(
+                f"{column}_taken",
+                f"{what} belongs to the tenant {row['tenant']} already.",
+                tenant=row["tenant"],
+            )
         return row is None
 
     def add_tenant(self, tenant: Tenant) -> None:
         """Adds a tenant with everything that belongs to it."""
         with self.transaction():
             if any(known.name == tenant.name for known in self.tenants()):
-                raise RuntimeError(f"The tenant {tenant.name} exists already.")
+                raise Refusal("name_taken", f"The tenant {tenant.name} exists already.")
             self._insert(
                 "tenants",
                 name=tenant.name,
@@ -425,7 +440,7 @@ class Store:
                 return
             domain = email.partition("@")[2]
             hint = f" Every address of {domain} may sign in for it." if domain in domains else ""
-            raise RuntimeError(f"{email} is no user of {tenant}.{hint}")
+            raise Refusal("unknown_user", f"{email} is no user of {tenant}.{hint}")
 
     def add_domain(self, tenant: str, domain: str) -> None:
         with self.transaction():
@@ -451,7 +466,9 @@ class Store:
         """Gives a tenant one new API key in place of all it had."""
         with self.transaction():
             if not self.tenant(tenant).api:
-                raise RuntimeError(f"The API is off for {tenant}, so a key would open nothing.")
+                raise Refusal(
+                    "api_off", f"The API is off for {tenant}, so a key would open nothing."
+                )
             self._db.execute("DELETE FROM api_keys WHERE tenant = ?", (tenant,))
             self._add_key(tenant, key_hash, now)
 
@@ -482,7 +499,7 @@ class Store:
             if plan.name == name:
                 return plan
         known = ", ".join(plan.name for plan in plans)
-        raise RuntimeError(f"No plan is called {name!r}. There are {known}.")
+        raise Refusal("invalid_plan", f"No plan is called {name!r}. There are {known}.")
 
     def price(self, plan: str, month_cents: int | None, year_cents: int | None) -> None:
         """Changes a price in the catalog, None keeps it. Nobody who has the plan pays another price
@@ -515,6 +532,25 @@ class Store:
                 VALUES (?, {", ".join("?" * len(values))})""",
                 (tenant, *values.values()),
             )
+
+    def start_session(self, session_hash: str, email: str, now: int, expires_at: int) -> None:
+        """Stores a session, and deletes every one that has expired."""
+        with self.transaction():
+            self._db.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
+            self._db.execute(
+                "INSERT INTO sessions (hash, email, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                (session_hash, email, now, expires_at),
+            )
+
+    def session(self, session_hash: str, now: int) -> str | None:
+        """The address that has signed in with a session, as long as it has not expired."""
+        row = self._db.execute(
+            "SELECT email FROM sessions WHERE hash = ? AND expires_at > ?", (session_hash, now)
+        ).fetchone()
+        return None if row is None else row["email"]
+
+    def end_session(self, session_hash: str) -> None:
+        self._db.execute("DELETE FROM sessions WHERE hash = ?", (session_hash,))
 
     def compact(self) -> None:
         """Writes the files of the database anew. Until then, what was deleted can be read in

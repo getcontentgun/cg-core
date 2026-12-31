@@ -51,9 +51,33 @@ def test_the_other_tests_run_in_the_base_image_of_their_service(name):
     assert image.group(1) == base.group(1)
 
 
-@pytest.mark.parametrize("name", ["assets", "publish", "transcribe", "webapp"])
-def test_every_test_job_runs_in_the_folder_of_its_service(name):
-    assert re.search(rf"^        working-directory: {name}$", job(f"test-{name}"), re.M)
+def test_the_frontend_is_tested_in_the_image_that_builds_it():
+    dockerfile = (REPOSITORY / "webapp" / "Dockerfile").read_text(encoding="utf-8")
+    base = re.search(r"^FROM (\S+) AS frontend$", dockerfile, re.M)
+    image = re.search(r"^\s+image: (\S+)$", job("test-frontend"), re.M)
+    assert base is not None
+    assert image is not None
+    assert image.group(1) == base.group(1)
+
+
+def test_the_packages_of_the_frontend_come_from_its_lockfile_and_run_no_scripts():
+    dockerfile = (REPOSITORY / "webapp" / "Dockerfile").read_text(encoding="utf-8")
+    for steps in (dockerfile, job("test-frontend")):
+        assert re.findall(r"npm (?:ci|install|i)\b.*", steps) == ["npm ci --ignore-scripts"]
+
+
+@pytest.mark.parametrize(
+    ("name", "folder"),
+    [
+        ("assets", "assets"),
+        ("publish", "publish"),
+        ("transcribe", "transcribe"),
+        ("webapp", "webapp"),
+        ("frontend", "webapp/frontend"),
+    ],
+)
+def test_every_test_job_runs_in_its_folder(name, folder):
+    assert re.search(rf"^        working-directory: {folder}$", job(f"test-{name}"), re.M)
 
 
 def test_the_render_tests_must_not_be_skipped_in_ci():
@@ -90,7 +114,13 @@ def test_only_the_release_writes_packages():
 def test_the_release_runs_on_tags_after_every_test_job():
     release = job("release")
     tests = re.findall(r"^  (test-\S+):$", WORKFLOW, re.M)
-    assert tests == ["test-assets", "test-publish", "test-transcribe", "test-webapp"]
+    assert tests == [
+        "test-assets",
+        "test-publish",
+        "test-transcribe",
+        "test-webapp",
+        "test-frontend",
+    ]
     assert "if: github.ref_type == 'tag'" in release
     assert f"    needs: [{', '.join(tests)}]\n" in release
 

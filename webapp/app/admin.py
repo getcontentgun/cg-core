@@ -269,8 +269,15 @@ def user(arguments: argparse.Namespace, config: Settings, store: Store) -> None:
         return
     print(done)
     _note_the_lock(name, store)
+    tenant = store.tenant(name)
+    limit = tenants.user_limit(tenant, store)
+    if not arguments.remove and limit is not None and len(tenant.users) > limit:
+        print(
+            f"Note: {name} has {_count(len(tenant.users), 'user')}, and its plan has room for "
+            f"{limit}."
+        )
     host = email.strip().lower().partition("@")[2]
-    if arguments.remove and host in store.tenant(name).domains:
+    if arguments.remove and host in tenant.domains:
         print(f"Note: every address of {host} may still sign in for {name} through claude.ai.")
 
 

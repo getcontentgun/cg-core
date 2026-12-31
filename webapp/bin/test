@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 #
-# Runs the project's checks and the test suite, one stage after another, and prints a
-# summary at the end.
+# Runs the checks and the tests of the service and of its frontend, one stage after another, and
+# prints a summary at the end.
 #
-# Usage: bin/test                        # linters, then pytest
+# Usage: bin/test                        # linters, then the tests
 #        bin/test --lint                 # linters only
+#        bin/test --suite                # tests only
 #        bin/test --suite -k admin       # pytest only, extra arguments go to pytest
 #        bin/test --bail                 # stop at the first failing stage
 
@@ -29,7 +30,7 @@ selected=0
 pytest_args=()
 
 usage() {
-    sed -n '3,9p' "${BASH_SOURCE[0]}" | cut -c 3-
+    sed -n '3,10p' "${BASH_SOURCE[0]}" | cut -c 3-
 }
 
 for argument in "$@"; do
@@ -46,8 +47,11 @@ if [[ "${selected}" -eq 0 ]]; then
     run_lint=1
     run_suite=1
 fi
+run_frontend_suite="${run_suite}"
 if [[ "${#pytest_args[@]}" -eq 0 ]]; then
     pytest_args=(-q)
+else
+    run_frontend_suite=0
 fi
 
 cd "${project_dir}"
@@ -78,6 +82,16 @@ PY
 if [[ -n "${missing}" ]]; then
     fail "Missing dependencies: ${missing}." \
         ".venv/bin/pip install -r requirements-dev.txt"
+fi
+
+if [[ "${run_lint}" -eq 1 || "${run_frontend_suite}" -eq 1 ]]; then
+    if ! command -v npm >/dev/null 2>&1; then
+        fail "Node.js is missing. The frontend needs version 24 or newer."
+    fi
+    if [[ ! -d frontend/node_modules ]]; then
+        fail "The packages of the frontend are missing." \
+            "npm --prefix frontend ci --ignore-scripts"
+    fi
 fi
 
 names=()
@@ -115,10 +129,14 @@ readonly total_start="${SECONDS}"
 if [[ "${run_lint}" -eq 1 ]]; then
     stage "ruff check" "${python}" -m ruff check .
     stage "ruff format" "${python}" -m ruff format --check .
+    stage "frontend check" npm --prefix frontend run check
 fi
 
 if [[ "${run_suite}" -eq 1 ]]; then
     stage "pytest" "${python}" -m pytest "${pytest_args[@]}"
+    if [[ "${run_frontend_suite}" -eq 1 ]]; then
+        stage "frontend test" npm --prefix frontend test
+    fi
 fi
 
 echo

@@ -18,6 +18,30 @@ STATUS_MESSAGES = {
 }
 
 
+# Every other refusal is a 400 if it is about a value alone, and else a 409.
+REFUSAL_STATUS = {
+    "unknown_tenant": 404,
+    "login_expired": 410,
+    "login_locked": 429,
+    "no_bundles": 502,
+}
+
+
+class Refusal(RuntimeError):
+    """What cannot be done, in a sentence that the console prints as it is. The code and the details
+    are for the user interface, which says it in German. A code that is about a value alone starts
+    with invalid_."""
+
+    def __init__(self, code: str, message: str, **details: object):
+        super().__init__(message)
+        self.code = code
+        self.details = details
+
+    @property
+    def status_code(self) -> int:
+        return REFUSAL_STATUS.get(self.code, 400 if self.code.startswith("invalid_") else 409)
+
+
 class ApiError(Exception):
     def __init__(self, status_code: int, message: str, headers: dict[str, str] | None = None):
         super().__init__(message)
@@ -26,8 +50,11 @@ class ApiError(Exception):
         self.headers = headers
 
 
-def envelope(status_code: int, message: str, headers: dict[str, str] | None = None) -> JSONResponse:
-    return JSONResponse({"ok": False, "error": message}, status_code=status_code, headers=headers)
+def envelope(
+    status_code: int, message: str, headers: dict[str, str] | None = None, **more: object
+) -> JSONResponse:
+    body = {"ok": False, "error": message, **more}
+    return JSONResponse(body, status_code=status_code, headers=headers)
 
 
 def as_sentence(text: str) -> str:
@@ -51,6 +78,10 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def handle_api_error(request: Request, exc: ApiError) -> JSONResponse:
         return envelope(exc.status_code, exc.message, exc.headers)
+
+    @app.exception_handler(Refusal)
+    async def handle_refusal(request: Request, exc: Refusal) -> JSONResponse:
+        return envelope(exc.status_code, as_sentence(str(exc)), code=exc.code, **exc.details)
 
     @app.exception_handler(RequestValidationError)
     async def handle_request_validation(

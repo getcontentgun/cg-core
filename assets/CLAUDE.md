@@ -73,7 +73,7 @@ or the setting; a missing Chromium fails when the lifespan starts.
 | `app/video.py` | The check of an uploaded MP4 or MOV by its boxes, without ffmpeg: container, codecs, length and size, and the header moved in front of the data |
 | `app/upload_page.py` | The page behind the upload URL of a video, with its template `upload_page.html.j2`, and the sentences that refuse a video, in German and English |
 | `app/reloading.py` | Copies the bundles of the tenants from the bucket into a local folder, and the `Reloader` that loads the tenants at startup and for `POST /v1/admin/reload` |
-| `app/routers/` | One module per endpoint group; `outputs.py` serves `/o/…` and `/p/…`, `keep.py` keeps a result for a post, `uploads.py` hands out and takes uploads and shows the page for a video, `admin.py` reloads |
+| `app/routers/` | One module per endpoint group; `outputs.py` serves `/o/…` and `/p/…`, `keep.py` keeps a result for a post, `uploads.py` hands out and takes uploads and shows the page for a video, `admin.py` reloads and lists every bundle of a tenant for `contentgun-webapp` |
 | `bundles/<bundle>/` | A built-in template bundle, which every tenant can use: `bundle.toml`, an optional `guide.toml` with the example carousel, `fonts/`, `assets/` with an optional icon set in `assets/icons/`, and one folder per template with `template.toml` + `template.html.j2` + `template.css`. Format in `docs/bundles/README.md` |
 | `scripts/new_api_key.py` | Creates a key and the hash for the tenants file, or hashes an existing key. Standard library only |
 | `scripts/setup_storage.py`, `scripts/put_bundles.py` | Create the bucket of the settings and set its lifecycle rules; copy the bundles of one tenant into it |

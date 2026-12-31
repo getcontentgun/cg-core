@@ -1,6 +1,9 @@
 # The image copies only what is listed here; add a path when the Dockerfile copies more.
 *
 !app/
+!frontend/
 !requirements.txt
+frontend/dist
+frontend/node_modules
 **/__pycache__
 **/.DS_Store

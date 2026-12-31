@@ -38,6 +38,9 @@ class Internal(Enum):
 
 @dataclass(frozen=True, eq=False)
 class Tenant:
+    """A tenant. Its registry has the bundles it may use, bundles are all of its own, also those
+    that its bundle list leaves out."""
+
     name: str
     key_hashes: tuple[bytes, ...]
     emails: tuple[str, ...]
@@ -45,6 +48,7 @@ class Tenant:
     transcribe: bool
     publish: bool
     registry: TemplateRegistry
+    bundles: tuple[Bundle, ...]
 
 
 @dataclass(frozen=True)
@@ -449,6 +453,7 @@ def load_tenants(
             entry.transcribe,
             entry.publish,
             registry,
+            tuple(own[name] for name in sorted(own)),
         )
 
     internal_digest = _service_digest("INTERNAL_KEY", internal_key, tenants.values())

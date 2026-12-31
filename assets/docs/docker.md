@@ -231,14 +231,15 @@ routes render arbitrary text without a key.
 
 ## CI and releases
 
-`.github/workflows/ci.yml` in the root of `cg-core` covers all five services with six jobs:
+`.github/workflows/ci.yml` in the root of `cg-core` covers all five services with seven jobs:
 
 | Job | When | What |
 |---|---|---|
 | `test-assets` | every push and pull request | ruff over `assets/` and `mcp/`, and the suite in the Playwright image of the pin, so on Linux with the Chromium of production; `--require-chromium` turns a skipped render test into a failure |
 | `test-publish`, `test-transcribe`, `test-webapp` | every push and pull request | ruff and the suite of the service in the base image of its Dockerfile, for `transcribe` with ffmpeg and `--require-ffmpeg` |
+| `test-frontend` | every push and pull request | Biome, the TypeScript compiler and the tests of the user interface of `webapp`, in the Node image of its Dockerfile |
 | `images` | pushes to `main`, pull requests | builds the five images and runs `bin/smoke` on them, publishes nothing |
-| `release` | a tag `vX.Y.Z`, after the four test jobs | checks that the tag equals the `__version__` of every service and that no image of that version exists, builds all five for `linux/amd64`, runs `bin/smoke` on them and only then pushes `ghcr.io/getcontentgun/{assets,mcp,publish,transcribe,webapp}:X.Y.Z` |
+| `release` | a tag `vX.Y.Z`, after every test job | checks that the tag equals the `__version__` of every service and that no image of that version exists, builds all five for `linux/amd64`, runs `bin/smoke` on them and only then pushes `ghcr.io/getcontentgun/{assets,mcp,publish,transcribe,webapp}:X.Y.Z` |
 
 There is no `latest`: a deployment names its version. One version covers the five images, and
 `tests/test_ci.py` fails when the services name different ones. A release is `bin/release` in the

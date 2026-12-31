@@ -2,9 +2,10 @@
 #
 # Starts a built image with the JSON logs of production, waits for its health check, and runs the
 # admin commands in the container: takes over a tenants file, compares it, and tries a change while
-# no contentgun-assets answers, which has to change nothing. Then checks that every line of the log
-# is a JSON log line and none comes from an access log, and removes the container. CI runs it after
-# every build; locally it needs Docker.
+# no contentgun-assets answers, which has to change nothing. Then opens the user interface and signs
+# in with the code from the log. Finally checks that every line of the log is a JSON log line and none
+# comes from an access log, and removes the container. CI runs it after every build; locally it needs
+# Docker.
 #
 # Usage: bin/smoke <image>
 #        SMOKE_PORT=19060 bin/smoke <image>    another port on 127.0.0.1, by default 18060
@@ -43,8 +44,14 @@ admin() {
     docker exec "${container}" python -m app.admin "$@"
 }
 
+post() {
+    curl -fsS -b "${work_dir}/cookies" -c "${work_dir}/cookies" -H "Origin: ${base}" \
+        -H "Content-Type: application/json" -d "$2" "${base}$1"
+}
+
 [[ -n "${image}" ]] || { echo "Usage: bin/smoke <image>" >&2; exit 2; }
 work_dir="$(mktemp -d)"
+: >"${work_dir}/cookies"
 
 # Nothing listens on port 9 of the container.
 container="$(docker run -d --init -p "127.0.0.1:${port}:8060" \
@@ -78,6 +85,32 @@ grep -q "contentgun-assets cannot be reached" "${work_dir}/refused" ||
     fail "the change failed with: $(cat "${work_dir}/refused")"
 admin check >/dev/null || fail "the change that failed left something behind."
 admin backup /tmp/backup.sqlite3 >/dev/null || fail "the admin command backup failed."
+
+curl -fsS -D "${work_dir}/headers" -o "${work_dir}/page.html" "${base}/customers" ||
+    fail "the user interface does not answer."
+grep -qi "^content-security-policy: default-src 'none'" "${work_dir}/headers" ||
+    fail "the page has no content security policy."
+script="$(sed -n 's/.* src="\(\/assets\/[^"]*\.js\)".*/\1/p' "${work_dir}/page.html")"
+[[ -n "${script}" ]] || fail "the page names no script."
+curl -fsS -o /dev/null "${base}${script}" || fail "the script of the page is missing."
+
+status="$(curl -sS -o /dev/null -w '%{http_code}' "${base}/api/tenants")"
+[[ "${status}" == "401" ]] || fail "/api/tenants answers ${status} to somebody who has not signed in."
+
+login="$(post /api/login '{"email": "admin@contentgun.example"}')" || fail "the sign-in does not begin."
+login_id="$(sed -n 's/.*"id":"\([^"]*\)".*/\1/p' <<<"${login}")"
+code=""
+for _ in 1 2 3 4 5; do
+    code="$(docker logs "${container}" 2>&1 | sed -n 's/.*The code for the sign-in .* is \([0-9]*\)\..*/\1/p')"
+    [[ -z "${code}" ]] || break
+    sleep 1
+done
+[[ -n "${code}" ]] || fail "the log shows no code for the sign-in."
+post /api/login/code "{\"id\": \"${login_id}\", \"code\": \"${code}\"}" >/dev/null ||
+    fail "the sign-in refuses its code."
+curl -fsS -b "${work_dir}/cookies" -o "${work_dir}/tenants.json" "${base}/api/tenants" ||
+    fail "/api/tenants refuses the session."
+grep -q '"name":"acme"' "${work_dir}/tenants.json" || fail "/api/tenants does not show the tenant."
 
 docker logs "${container}" >"${work_dir}/log" 2>&1
 python3 - "${work_dir}/log" <<'PYTHON' || fail "the log holds a line that is no JSON log line."

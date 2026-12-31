@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 #
-# Starts the service for local testing, after checking what the app would otherwise fail on: the
-# virtualenv, the dependencies, .env, the settings, the database, and a free port. Runs uvicorn in
-# the foreground, so Ctrl-C stops it.
+# Starts the service and its frontend for local testing, after checking what they would otherwise
+# fail on: the virtualenv, the packages, .env, the settings, the database, and free ports. Vite
+# serves the frontend and hands /api on to the service. Both run until Ctrl-C.
 #
 # Usage: bin/development [extra uvicorn arguments]
 #        bin/development --check          # run the checks only
-#        HOST=0.0.0.0 PORT=8061 RELOAD=0 bin/development
+#        PORT=8061 FRONTEND_PORT=5174 RELOAD=0 bin/development
 
 set -euo pipefail
 
@@ -14,8 +14,10 @@ readonly script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly project_dir="$(dirname "${script_dir}")"
 readonly venv_dir="${project_dir}/.venv"
 readonly python="${venv_dir}/bin/python"
+readonly vite="node_modules/.bin/vite"
 readonly host="${HOST:-127.0.0.1}"
 readonly port="${PORT:-8060}"
+readonly frontend_port="${FRONTEND_PORT:-5173}"
 readonly reload="${RELOAD:-1}"
 
 checks_only=0
@@ -59,6 +61,14 @@ if [[ -n "${missing}" ]]; then
     fail "Missing dependencies: ${missing}." ".venv/bin/pip install -r requirements-dev.txt"
 fi
 
+if ! command -v npm >/dev/null 2>&1; then
+    fail "Node.js is missing. The frontend needs version 24 or newer."
+fi
+report "node" "$(node -p process.versions.node)"
+if [[ ! -x "frontend/${vite}" ]]; then
+    fail "The packages of the frontend are missing." "npm --prefix frontend ci --ignore-scripts"
+fi
+
 if [[ ! -f "${project_dir}/.env" ]]; then
     fail ".env is missing." \
         "cp .env.example .env" \
@@ -96,16 +106,22 @@ report "assets" "$(sed -n '4p' <<<"${state}")"
 report "admins" "$(sed -n '5p' <<<"${state}")"
 report "mail" "$(sed -n '6p' <<<"${state}")"
 
-if command -v lsof >/dev/null 2>&1; then
-    listeners="$(lsof -ti "tcp:${port}" -sTCP:LISTEN || true)"
-    if [[ -n "${listeners}" ]]; then
-        fail "Port ${port} is already in use by PID $(echo "${listeners}" | tr '\n' ' ')." \
-            "Stop that process, or use another port: PORT=8061 bin/development"
+check_port() {
+    local listeners=""
+    if command -v lsof >/dev/null 2>&1; then
+        listeners="$(lsof -ti "tcp:$1" -sTCP:LISTEN || true)"
     fi
-fi
-report "port" "${port} free"
+    if [[ -n "${listeners}" ]]; then
+        fail "Port $1 is already in use by PID $(echo "${listeners}" | tr '\n' ' ')." \
+            "Stop that process, or use another port: $2 bin/development"
+    fi
+}
+check_port "${port}" "PORT=8061"
+check_port "${frontend_port}" "FRONTEND_PORT=5174"
+report "ports" "${port} and ${frontend_port} free"
 
 echo
+report "web app" "http://127.0.0.1:${frontend_port}"
 report "service" "http://${host}:${port}"
 report "tests" "bin/test"
 echo
@@ -119,4 +135,12 @@ if [[ "${reload}" != "0" ]]; then
     uvicorn_args+=(--reload --reload-dir "${project_dir}/app")
 fi
 
-exec "${python}" -m uvicorn "${uvicorn_args[@]}" "$@"
+# exec makes the subshell Vite itself, so that the trap ends Vite and not only a shell around it.
+(
+    cd frontend
+    exec env API="http://127.0.0.1:${port}" "${vite}" --port "${frontend_port}" --clearScreen false
+) &
+readonly frontend_pid=$!
+trap 'kill "${frontend_pid}" 2>/dev/null || true' EXIT
+
+"${python}" -m uvicorn "${uvicorn_args[@]}" "$@"

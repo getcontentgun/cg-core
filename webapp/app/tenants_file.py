@@ -17,8 +17,9 @@ from pathlib import Path
 
 import httpx
 
+from app import assets
 from app.config import Settings
-from app.errors import as_sentence
+from app.errors import Refusal, as_sentence
 from app.rules import DOMAIN, NAME, NAME_RULE, normalize
 from app.store import OWNER, Brand, Change, Store, Tenant, User
 
@@ -33,7 +34,6 @@ HEADER = """\
 # not taken over, and it stops the next one made there.
 """
 LOCK_FILE = "tenants.lock"
-CONNECT_TIMEOUT_S = 10.0
 # A reload copies the bundles of every tenant out of the bucket.
 RELOAD_TIMEOUT_S = 120.0
 
@@ -273,24 +273,6 @@ def _write(path: Path, content: bytes) -> None:
         raise RuntimeError(f"{path}: The tenants file cannot be written: {exc.strerror}.") from None
 
 
-def new_client(config: Settings, transport: httpx.BaseTransport | None = None) -> httpx.Client:
-    return httpx.Client(
-        transport=transport,
-        base_url=config.assets_base_url,
-        headers={"Authorization": f"Bearer {config.internal_key}"},
-        timeout=httpx.Timeout(RELOAD_TIMEOUT_S, connect=CONNECT_TIMEOUT_S),
-        trust_env=False,
-    )
-
-
-def _said(response: httpx.Response) -> str:
-    """What contentgun-assets says about an error, in its own words."""
-    try:
-        return as_sentence(str(response.json()["error"]))
-    except (ValueError, KeyError, TypeError):
-        return f"HTTP {response.status_code}."
-
-
 class TenantsFile:
     """The file, together with the contentgun-assets that loads it. A change is in the database, in
     the file and loaded, or in none of them."""
@@ -393,8 +375,8 @@ class TenantsFile:
             try:
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
-                raise RuntimeError(
-                    "Another change of the tenants is under way. Try again once it is done."
+                raise Refusal(
+                    "busy", "Another change of the tenants is under way. Try again once it is done."
                 ) from None
             yield
 
@@ -475,7 +457,7 @@ class TenantsFile:
 
     def _reload(self) -> None:
         try:
-            with new_client(self._config) as client:
+            with assets.new_client(self._config, RELOAD_TIMEOUT_S) as client:
                 response = client.post("/v1/admin/reload")
         except KeyboardInterrupt:
             raise _Unclear("The reload of contentgun-assets was interrupted.") from None
@@ -486,5 +468,5 @@ class TenantsFile:
         if response.status_code == httpx.codes.OK:
             return
         if response.status_code < httpx.codes.INTERNAL_SERVER_ERROR:
-            raise _Refused(f"contentgun-assets refused the change. {_said(response)}")
-        raise _Unclear(f"contentgun-assets could not reload. {_said(response)}")
+            raise _Refused(f"contentgun-assets refused the change. {assets.said(response)}")
+        raise _Unclear(f"contentgun-assets could not reload. {assets.said(response)}")

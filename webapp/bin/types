@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#
+# Writes the types of the API for the frontend, frontend/src/api/schema.ts, from the routes. A test
+# fails as long as the two differ.
+#
+# Usage: bin/types
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+.venv/bin/python -m app.typescript

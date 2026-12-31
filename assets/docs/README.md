@@ -16,6 +16,7 @@ Base URL in development: `http://127.0.0.1:8010`
 | `POST` | [`/v1/files/keep`](keep.md) | keep key | Keeps a stored result or a video for a post that goes out later, a PNG also as a JPEG (storage only) |
 | `GET` | [`/p/…`](files.md) | the URL | Serves the copy of a result kept for a post (storage only) |
 | `POST` | [`/v1/admin/reload`](admin-reload.md) | internal key | Loads the tenants and their bundles again |
+| `GET` | [`/v1/admin/tenants/<name>/bundles`](admin-bundles.md) | internal key | Lists every bundle that a tenant can be given |
 | `GET` | [`/v1/debug`](debug-index.md) | no | Links every template, format and variant into the debug route (development only) |
 | `GET` | [`/v1/debug/html`](debug-html.md) | no | Returns the template HTML for design work (development only) |
 | `GET` | [`/v1/debug/icons`](debug-icons.md) | no | Shows the icon set of a bundle as a card tints it (development only) |

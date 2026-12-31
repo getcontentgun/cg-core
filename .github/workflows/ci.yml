@@ -79,6 +79,20 @@ jobs:
       - run: python -m ruff format --check .
       - run: python -m pytest -q
 
+  test-frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    container:
+      image: node:24.19.0-trixie-slim@sha256:ab3eebe934147fee049b5eb83c570f68c849a13c930bdfa482de99fcdfa3b3de
+    defaults:
+      run:
+        working-directory: webapp/frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm test
+
   images:
     if: github.ref_type != 'tag'
     runs-on: ubuntu-24.04
@@ -98,7 +112,7 @@ jobs:
 
   release:
     if: github.ref_type == 'tag'
-    needs: [test-assets, test-publish, test-transcribe, test-webapp]
+    needs: [test-assets, test-publish, test-transcribe, test-webapp, test-frontend]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

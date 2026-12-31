@@ -192,6 +192,15 @@ def test_a_user_comes_gets_a_name_and_goes(run, filled, assets):
     assert filled.tenant("acme").users == ACME.users
 
 
+def test_one_user_more_than_the_plan_has_room_for_gets_a_note(run, filled):
+    run("plan", "acme", "creative")
+    code, out, _ = run("user", "acme", "kim@acme.example", "--yes")
+    assert code == 0 and len(filled.tenant("acme").users) == 3
+    assert out.endswith("Note: acme has 3 users, and its plan has room for 1.\n")
+    for argv in (("acme", "kim@acme.example", "--remove"), ("studio", "kim@studio.example")):
+        assert "has room for" not in run("user", *argv, "--yes")[1]
+
+
 def test_the_modules_are_switched_on_and_off(run, filled):
     code, out, _ = run("transcribe", "studio", "--yes")
     assert code == 0 and out.endswith("Transcription is on for studio.\n")

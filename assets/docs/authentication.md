@@ -44,8 +44,10 @@ X-Contentgun-Tenant: <tenant>
 
 With a key of a tenant the header is ignored. Details in [Tenants](tenants/README.md#the-internal-key).
 
-[`POST /v1/admin/reload`](admin-reload.md) takes the internal key alone, without the header: it
-acts on the whole service. Every other key is a `401` there.
+[`POST /v1/admin/reload`](admin-reload.md) and
+[`GET /v1/admin/tenants/<name>/bundles`](admin-bundles.md) take the internal key alone, without the
+header: the first acts on the whole service, the second has the tenant in its path. Every other key
+is a `401` there.
 
 ## The keep key
 

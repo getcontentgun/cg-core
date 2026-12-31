@@ -12,6 +12,7 @@ from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 from app.config import Settings
+from app.errors import Refusal
 from app.rules import DOMAIN, NAME, NAME_RULE, is_address, normalize
 from app.store import (
     API,
@@ -67,23 +68,24 @@ def local_day(seconds: float) -> str:
 
 def checked_name(name: str) -> str:
     if not NAME.fullmatch(name):
-        raise RuntimeError(f"{name!r} is no valid name: it must use {NAME_RULE}.")
+        raise Refusal("invalid_name", f"{name!r} is no valid name: it must use {NAME_RULE}.")
     return name
 
 
 def checked_address(address: str) -> str:
     address = normalize(address)
     if not is_address(address):
-        raise RuntimeError(f"{address!r} is no mail address such as team@acme.example.")
+        raise Refusal("invalid_email", f"{address!r} is no mail address such as team@acme.example.")
     return address
 
 
 def checked_domain(domain: str) -> str:
     domain = normalize(domain)
     if not DOMAIN.fullmatch(domain):
-        raise RuntimeError(
+        raise Refusal(
+            "invalid_domain",
             f"{domain!r} is no domain name such as acme.example. Give the name alone, without @, "
-            "and a name with non-ASCII letters in its xn-- form."
+            "and a name with non-ASCII letters in its xn-- form.",
         )
     return domain
 
@@ -92,7 +94,7 @@ def checked_day(day: str) -> str:
     try:
         return str(date.fromisoformat(day.strip()))
     except ValueError:
-        raise RuntimeError(f"{day!r} is no day such as 2027-01-31.") from None
+        raise Refusal("invalid_day", f"{day!r} is no day such as 2027-01-31.") from None
 
 
 def agreed(
@@ -113,20 +115,22 @@ def agreed(
         before = Subscription(plan.name, MONTH, plan.price_month_cents, today, 0, None)
     period = period or before.period
     if period not in PERIODS:
-        raise RuntimeError(f"A plan is paid by {' or '.join(PERIODS)}, not by {period!r}.")
+        raise Refusal(
+            "invalid_period", f"A plan is paid by {' or '.join(PERIODS)}, not by {period!r}."
+        )
     if price_cents is None:
         kept = period == before.period
         price_cents = before.price_cents if kept else plan.price_cents(period)
     if free_months is None:
         free_months = before.free_months
     if price_cents < 0 or free_months < 0:
-        raise RuntimeError("Neither the price nor the free months can be less than 0.")
+        raise Refusal("invalid_price", "Neither the price nor the free months can be less than 0.")
     starts_on = checked_day(starts_on) if starts_on else before.starts_on
     if ends_on is None:
         ends_on = before.ends_on
     ends_on = checked_day(ends_on) if ends_on else None
     if ends_on is not None and ends_on < starts_on:
-        raise RuntimeError(f"The plan cannot end on {ends_on}: it starts on {starts_on}.")
+        raise Refusal("invalid_end", f"The plan cannot end on {ends_on}: it starts on {starts_on}.")
     return Subscription(plan.name, period, price_cents, starts_on, free_months, ends_on)
 
 
@@ -167,24 +171,55 @@ def restrict(tenant: str, bundles: Sequence[str], default_template: str | None =
     """The bundles a tenant sees, every one of them, and its default template, by default the card
     of the first bundle."""
     if not bundles:
-        raise RuntimeError("Name at least one bundle.")
+        raise Refusal("invalid_bundles", "Name at least one bundle.")
     bundles = tuple(dict.fromkeys(checked_name(bundle) for bundle in bundles))
     default_template = default_template or f"{bundles[0]}/card"
     bundle, _, template = default_template.partition("/")
     if not (NAME.fullmatch(bundle) and NAME.fullmatch(template)):
-        raise RuntimeError(f"{default_template!r} is no template id such as {bundles[0]}/card.")
+        raise Refusal(
+            "invalid_template",
+            f"{default_template!r} is no template id such as {bundles[0]}/card.",
+        )
     if bundle not in bundles:
-        raise RuntimeError(
+        raise Refusal(
+            "invalid_template",
             f"The default template {default_template} is in none of the bundles "
-            f"{', '.join(bundles)}."
+            f"{', '.join(bundles)}.",
         )
     return lambda store: store.restrict(tenant, bundles, default_template)
 
 
-def add_user(tenant: str, email: str, *, now: int, name: str = "") -> Change:
-    """A user who may sign in. One that the tenant has already only gets the name."""
+def user_limit(tenant: Tenant, store: Store) -> int | None:
+    """How many users the plan of a tenant has room for. None is no limit."""
+    return None if tenant.subscription is None else store.plan(tenant.subscription.plan).users
+
+
+def add_user(
+    tenant: str, email: str, *, now: int, name: str = "", within_plan: bool = False
+) -> Change:
+    """A user who may sign in. One that the tenant has already only gets the name. within_plan
+    refuses one more than the plan has room for."""
     user = User(checked_address(email), name.strip(), OWNER, now)
-    return lambda store: store.add_user(tenant, user)
+
+    def change(store: Store) -> None:
+        if within_plan:
+            _check_room(store.tenant(tenant), user, store)
+        store.add_user(tenant, user)
+
+    return change
+
+
+def _check_room(tenant: Tenant, user: User, store: Store) -> None:
+    limit = user_limit(tenant, store)
+    if limit is None or user.email in {known.email for known in tenant.users}:
+        return
+    if len(tenant.users) >= limit:
+        raise Refusal(
+            "user_limit",
+            f"The plan {tenant.subscription.plan} has no room for one more: {tenant.name} has "
+            f"{len(tenant.users)} of {limit} users.",
+            limit=limit,
+        )
 
 
 def remove_user(tenant: str, email: str) -> Change:
@@ -205,7 +240,9 @@ def remove_domain(tenant: str, domain: str) -> Change:
 
 def switch(tenant: str, module: str, on: bool) -> Change:
     if module not in MODULES:
-        raise RuntimeError(f"There is no module {module!r}, only {', '.join(MODULES)}.")
+        raise Refusal(
+            "invalid_module", f"There is no module {module!r}, only {', '.join(MODULES)}."
+        )
     return lambda store: store.switch(tenant, module, on)
 
 

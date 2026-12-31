@@ -2,20 +2,22 @@
 
 The web app of ContentGun at `app.contentgun.de`, and the place where its tenants are kept: who they
 are, their addresses, domains and API keys, their bundles and modules, their plan and their billing
-address. So far it has no user interface: everything runs on the console, and the service itself
-only answers `GET /health`.
+address. An admin signs in there and manages all of them, and the same works on the console. The
+view for the customers follows.
 
-It is deliberately thin: one process and one SQLite file. The other services do not ask it for
-anything. They read the tenants file, which the webapp writes from its database at every change. That
-is a transition, see [The tenants file](#the-tenants-file).
+It is deliberately thin: one process, one SQLite file, and a user interface that the process serves
+itself. The other services do not ask it for anything. They read the tenants file, which the webapp
+writes from its database at every change. That is a transition, see
+[The tenants file](#the-tenants-file).
 
 ## Running it locally
 
-Needs Python 3.11 or newer.
+Needs Python 3.11 or newer, and Node.js 24 or newer for the user interface.
 
 ```
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
+npm --prefix frontend ci --ignore-scripts
 cp .env.example .env
 ```
 
@@ -26,13 +28,46 @@ the file that it reads, and `ADMIN_EMAILS` your address. Then:
 bin/development
 ```
 
-It checks the setup and serves `http://127.0.0.1:8060`. The commands need no running service, but
+It checks the setup and serves the web app at `http://127.0.0.1:5173`, and the service behind it at
+`http://127.0.0.1:8060`. With `MAIL=console` no mail goes out: the code for a sign-in is in the log.
+
 `contentgun-assets` has to run for a change, because it loads the file. The first tenants come from
 a file that is there already:
 
 ```
 .venv/bin/python -m app.admin import ../assets/tenants.toml
 ```
+
+## Signing in
+
+So far only the addresses in `ADMIN_EMAILS` get in, and each of them manages every tenant. The users
+and the domains of a tenant sign in through claude.ai.
+
+1. The address. The answer is the same for every one, so that the page tells nobody who may sign in.
+2. The code of eight digits that goes to the address by mail. It works once and for 15 minutes, and
+   five wrong ones end the sign-in. An address gets three codes in 15 minutes and ten a day.
+
+A session lasts 30 days. Every request checks again whether its address may be there, so one that is
+taken out of `ADMIN_EMAILS` is out as soon as the service has started again. A restart ends the
+sign-ins that have begun, and no session.
+
+## The user interface
+
+`frontend/` is a React app in TypeScript. The image builds it with Vite, and the service serves the
+files. In `frontend`:
+
+| Command | What it does |
+|---|---|
+| `npm run check` | Runs Biome and the TypeScript compiler |
+| `npm run format` | Puts the files into the format that Biome checks |
+| `npm test` | Runs Vitest |
+| `npm run build` | Builds the files that the service serves, into `dist/` |
+
+It gets everything from the routes under `/api/`, with the cookie of the session. They are made for
+the user interface alone and change with it. After a change to one of them, `bin/types` writes their
+types into `frontend/src/api/schema.ts`.
+
+The domains of a tenant, the prices in the catalog and `remove` are on the console only.
 
 ## The admin commands
 
@@ -96,8 +131,9 @@ modules: `contentgun-assets` does not start while the bucket holds a bundle with
 bin/test
 ```
 
-ruff, then pytest. No test reaches the network. `tests/tenants.export.toml` is what the webapp writes
-for three tenants, and a test in `assets/tests` loads it with the code that reads it in production.
+ruff and pytest for the service, Biome, the TypeScript compiler and Vitest for the user interface.
+No test reaches the network. `tests/tenants.export.toml` is what the webapp writes for three
+tenants, and a test in `assets/tests` loads it with the code that reads it in production.
 
 ## Configuration
 
@@ -108,9 +144,9 @@ Settings come from the environment, and locally from `.env`.
 | `TENANTS_FILE` | required | The file that the other services read. The webapp replaces it, so it has to be allowed to write into its folder |
 | `ASSETS_BASE_URL` | required | Where `contentgun-assets` answers, `http://assets:8010` in production |
 | `INTERNAL_KEY` | required | Its `INTERNAL_KEY`, at least 32 characters |
-| `ADMIN_EMAILS` | required | Who manages every tenant, separated by commas. Of no use before the login exists, but checked already |
+| `ADMIN_EMAILS` | required | Who signs in and manages every tenant, separated by commas |
 | `DATA_DIR` | `./data` | Where the database lies, on a local disk; `/data` in the image |
-| `MAIL` | `smtp` | `console` writes a line to the log in place of every mail. The webapp sends none before the login exists, but checks the settings already |
+| `MAIL` | `smtp` | `console` writes a line to the log in place of every mail, with the code for the sign-in |
 | `MAIL_FROM` | | Sender of the mails, such as `ContentGun <login@contentgun.de>`. Required with `smtp` |
 | `SMTP_HOST` | | Mail server. Required with `smtp`, empty with `console` |
 | `SMTP_PORT` | | By default `587` with `starttls` and `465` with `tls` |

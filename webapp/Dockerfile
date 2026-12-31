@@ -1,5 +1,15 @@
-# Pinned by digest as well, because slim tags are rebuilt in place. The same base as the images of
-# contentgun-publish and contentgun-transcribe.
+# Both bases are pinned by digest as well, because slim tags are rebuilt in place. The first one only
+# builds the frontend; the second one is that of contentgun-publish and contentgun-transcribe.
+FROM node:24.19.0-trixie-slim@sha256:ab3eebe934147fee049b5eb83c570f68c849a13c930bdfa482de99fcdfa3b3de AS frontend
+
+WORKDIR /frontend
+
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --ignore-scripts
+
+COPY frontend/ ./
+RUN npm run build
+
 FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -16,6 +26,7 @@ COPY requirements.txt .
 RUN python -m pip install -r requirements.txt
 
 COPY app/ app/
+COPY --from=frontend /frontend/dist frontend/dist
 
 # /data seeds the owner of a named volume mounted there.
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin contentgun \

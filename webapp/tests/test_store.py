@@ -226,6 +226,31 @@ def test_only_one_service_holds_the_database(store):
     second.close()
 
 
+def test_a_session_counts_until_it_expires_and_goes_with_the_next_one(store):
+    store.start_session("first", "admin@contentgun.example", NOW, NOW + 100)
+    assert store.session("first", NOW + 99) == "admin@contentgun.example"
+    assert store.session("first", NOW + 100) is None
+    assert store.session("other", NOW) is None
+    store.start_session("second", "admin@contentgun.example", NOW + 100, NOW + 200)
+    assert store.session("first", NOW) is None
+    store.end_session("second")
+    assert store.session("second", NOW + 100) is None
+
+
+def test_a_database_of_the_first_release_keeps_its_tenants(tmp_path, monkeypatch):
+    with monkeypatch.context() as first_release:
+        first_release.setattr(store_module, "MIGRATIONS", MIGRATIONS[:1])
+        old = Store(tmp_path / DATABASE)
+        for tenant in SAMPLES:
+            old.add_tenant(tenant)
+        assert "sessions" not in tables_of(old)
+        old.close()
+    new = Store(tmp_path / DATABASE)
+    assert new.tenants() == list(SAMPLES)
+    assert "sessions" in tables_of(new)
+    new.close()
+
+
 def test_a_database_of_a_newer_service_is_refused(store, monkeypatch):
     monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS[:-1])
     with pytest.raises(RuntimeError, match="A newer service has used it"):

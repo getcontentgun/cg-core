@@ -11,7 +11,7 @@ deployment.
 | `mcp/` | `contentgun-mcp` | The MCP servers for claude.ai and for the Claude desktop app |
 | `publish/` | `contentgun-publish` | Publishes and plans posts on the social networks and reads their numbers |
 | `transcribe/` | `contentgun-transcribe` | Turns a recording into text |
-| `webapp/` | `contentgun-webapp` | Keeps the tenants with their plans, users and keys, and writes the tenants file for the others. The web app for customers and the admin follows |
+| `webapp/` | `contentgun-webapp` | Keeps the tenants with their plans, users and keys, writes the tenants file for the others, and is the web app in which the admin manages them. The view for customers follows |
 
 Every folder has a `CLAUDE.md` of its own with the rules for its code, and `assets/bundles/` one for
 templates. Every service is its own Docker build context, has its own requirements and imports
@@ -34,18 +34,20 @@ and smoke-tests them, and on a tag `vX.Y.Z` publishes them to GHCR, see `assets/
 
 - **The tenants file is written by `webapp` and read four times.** `webapp/app/tenants_file.py` writes it, and `assets/tests/test_webapp_export.py` reads `webapp/tests/tenants.export.toml`, what it writes for three tenants, with the code of `assets` and `mcp`. A new key needs a change on both sides. `assets` checks every key; `mcp/accounts.py` parses `emails` and `domains` on its own, and `assets/tests/test_mcp_remote_accounts.py` pins that both map a file alike, spell `DOMAIN` alike and take and refuse the same domains; `contentgun-transcribe` reads `api_keys` and `transcribe`, `contentgun-publish` reads `api_keys` and `publish`. `assets` only checks `transcribe` and `publish`; the other three ignore every key they do not read, which the parity test pins for `mcp/accounts.py` with both in its file. The remote server reads the file again when it changes and keeps the addresses and domains read before when the new file is invalid or gone. `assets` refuses a key it does not know, at its start and at a reload, so a new key such as `domains`, `transcribe` or `publish` goes into a production file only after the image that knows it is deployed.
 - **What a name, an address and a domain look like is in `webapp/app/rules.py` once more,** because `webapp` checks them before they get into its database. `assets/tests/test_webapp_rules.py` compares it with `assets` and `mcp`.
+- **The sign-in with a code exists twice,** in `mcp/login.py` for claude.ai and in `webapp/app/login.py` for the web app, and so does what sends the mail. The limits are the same, and a hole in one of them is a hole in both.
+- **`webapp` asks `assets` for the bundles of a tenant,** with `GET /v1/admin/tenants/{name}/bundles` and the `INTERNAL_KEY`. `webapp/app/assets.py` reads the answer, `assets/tests/test_tenant_bundles.py` pins what it looks like.
 - **The JSON formatter exists five times,** in `assets/app/logs.py`, `mcp/logs.py`, `publish/app/logs.py`, `transcribe/app/logs.py` and `webapp/app/logs.py`, because no service imports from another. All write the same fields, `mcp` without `request_id`; `test_both_services_write_the_same_fields` compares those of `assets` and `mcp`. JSON goes to stdout and text to stderr: Docker's `journald` driver files every line on stderr as an error.
 - **The tests of the posting tools in `mcp` know `publish` from `assets/tests/fake_publish.py` only.** `test_the_tools_refuse_what_the_service_refuses_and_nothing_else` compares `problem_of()` in `mcp/publishing.py` with the rules there. When `publish` changes a rule, both have to follow by hand.
 - **The version lives in five files,** `assets/app/__init__.py`, `mcp/version.py`, `publish/app/__init__.py`, `transcribe/app/__init__.py` and `webapp/app/__init__.py`, because no service imports from another. `bin/release` sets them together, and the example in `assets/docs/health.md` with them; `assets/tests/test_ci.py` fails when they differ.
 
 ## Conventions
 
-- Identifiers, comments, log lines and docs are English. User-facing German texts stand next to their English version; the `CLAUDE.md` of the service names them.
+- Identifiers, comments, log lines and docs are English. User-facing German texts stand next to their English version; the `CLAUDE.md` of the service names them. The user interface of `webapp` is German only.
 - The repository is public. Examples use the tenants `acme`, `studio` and `solo`, addresses under `.example` and paths such as `/path/to/…`.
 - Error envelope: `{"ok": false, "error": "A full sentence."}`. Error strings end with a period.
-- Versioned paths `/v1/<resource>`; `/health` stays unversioned.
-- Bearer only. A key in a query parameter is never accepted.
-- Dependencies are pinned with `==` in `requirements.txt`; dev-only tools live in `requirements-dev.txt`. The pins of `publish`, `transcribe` and `webapp` follow those of `assets`.
+- Versioned paths `/v1/<resource>`; `/health` stays unversioned, and so do the routes under `/api/` in `webapp`, which only its own user interface uses.
+- Bearer only, except for the cookie of `webapp`. A key in a query parameter is never accepted.
+- Dependencies are pinned with `==` in `requirements.txt`; dev-only tools live in `requirements-dev.txt`. The pins of `publish`, `transcribe` and `webapp` follow those of `assets`. The packages of `webapp/frontend` have exact versions in `package.json` and a lockfile.
 - **Python 3.11 is the floor.** Development runs 3.13. `tomllib` is the newest feature in use, and ruff's `target-version` is `py311` so the `UP` rules cannot introduce newer syntax.
 - **The `bin/` scripts run on the bash 3.2 of macOS.** There, an apostrophe in a heredoc inside `$(...)` breaks the parsing of the whole script.
 - Commits follow Conventional Commits (`feat:`, `fix:`, `chore:`).

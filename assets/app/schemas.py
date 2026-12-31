@@ -157,6 +157,17 @@ class ReloadResponse(BaseModel):
     tenants: list[TenantSummary]
 
 
+class TenantBundleInfo(BaseModel):
+    name: str
+    builtin: bool
+    templates: list[str]
+
+
+class TenantBundlesResponse(BaseModel):
+    ok: bool = True
+    bundles: list[TenantBundleInfo]
+
+
 class FormatInfo(BaseModel):
     format: Format
     width: int

@@ -103,7 +103,7 @@ of one bundle:
 
 | File | Template | Content |
 |------|----------|---------|
-| `01.png` | `<bundle>/carousel-cover` | `cover.headline`, `cover.topic`, `cover.subline` |
+| `01.png` | `<bundle>/carousel-cover` | `cover.headline`, `cover.topic`, `cover.subline` and `cover.image_path` |
 | `02.png` to the second last | `<bundle>/carousel-content` | `headline` and `body` of each entry in `slides`, in order, and its `icon_name`, `icon_path` or `image_path` |
 | last | `<bundle>/carousel-closing` | `closing.headline`, `closing.cta` |
 
@@ -112,7 +112,7 @@ A bundle offers carousels by having templates with these three names.
 | Parameter | Required | Description |
 |-----------|----------|-------------|
 | `output_dir` | yes | Relative to `ASSETS_OUTPUT_ROOT`, or absolute inside it, but not the root itself. Created if missing |
-| `cover`, `slides`, `closing` | yes | `slides` holds 1 to 18 entries, so a carousel has 3 to 20 slides. Each entry may carry an `icon_name`, an `icon_path` or an `image_path`, the files inside `ASSETS_IMAGE_ROOTS`, only one of them |
+| `cover`, `slides`, `closing` | yes | `slides` holds 1 to 18 entries, so a carousel has 3 to 20 slides. Each entry may carry an `icon_name`, an `icon_path` or an `image_path`, the files inside `ASSETS_IMAGE_ROOTS`, only one of them. `cover` may carry an `image_path`, for a bundle whose `carousel-cover` has `accepts_image` |
 | `handle` | no | The same on every slide, never filled in |
 | `format` | no | The same on every slide, `4:5` by default |
 | `pagination` | no | Pattern for content and closing slides with `{page}` and `{pages}`, default `{page}/{pages}`: `2/7`. `{page} von {pages}` gives `2 von 7`; an empty string leaves the pagination out. The cover counts as page 1 and shows the swipe arrow instead |

@@ -115,6 +115,7 @@ async def test_three_tools_are_offered_with_their_hints(root):
     code = {"code", "language", "line_numbers", "highlight_lines"}
     assert code <= set(tools["render_card"].input_schema["properties"])
     carousel = tools["render_carousel"].input_schema
+    assert "image_path" in carousel["$defs"]["CarouselCover"]["properties"]
     slide = carousel["$defs"]["CarouselSlide"]["properties"]
     assert {"image_path", "icon_path"} <= set(slide)
     colours = carousel["properties"]["icon_color"]["anyOf"][0]["enum"]

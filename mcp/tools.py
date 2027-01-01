@@ -11,7 +11,7 @@ from cards import (
     DEFAULT_PAGINATION,
     ICON_NAME_FIELD,
     CarouselClosing,
-    CarouselCover,
+    CoverText,
     SlideText,
     card_body,
     carousel_bodies,
@@ -42,6 +42,12 @@ RESERVED = {
 }
 SLIDE_FILE = re.compile(r"(\d{2})\.png")
 PDF_FILE = "carousel.pdf"
+
+
+class CarouselCover(CoverText):
+    image_path: str | None = Field(
+        default=None, description="A picture for the cover: a PNG, JPEG or WebP."
+    )
 
 
 class CarouselSlide(SlideText):
@@ -187,10 +193,14 @@ class Tools:
 
         graphics: list[Graphic | None] = []
         names: list[dict[str, str]] = []
-        for page, slide in enumerate(slides, start=2):
+        sources = [
+            (cover.image_path, None, None),
+            *((slide.image_path, slide.icon_path, slide.icon_name) for slide in slides),
+        ]
+        for page, (image_path, icon_path, icon_name) in enumerate(sources, start=1):
             try:
-                names.append(self._named(slide.image_path, slide.icon_path, slide.icon_name))
-                graphics.append(self._graphic(slide.image_path, slide.icon_path))
+                names.append(self._named(image_path, icon_path, icon_name))
+                graphics.append(self._graphic(image_path, icon_path))
             except AssetsError as exc:
                 raise AssetsError(f"Slide {page}: {exc}") from None
 

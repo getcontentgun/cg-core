@@ -10,7 +10,7 @@ from cards import (
     DEFAULT_PAGINATION,
     ICON_NAME_FIELD,
     CarouselClosing,
-    CarouselCover,
+    CoverText,
     SlideText,
     card_body,
     carousel_bodies,
@@ -80,6 +80,18 @@ DOWNLOAD = (
     "To show the result in the chat, run this in your code execution environment and share the "
     "downloaded files with the user:"
 )
+
+
+class CarouselCover(CoverText):
+    image_url: str | None = Field(
+        default=None,
+        description="A picture for the cover: a public https address of a PNG, JPEG or WebP.",
+    )
+    image_upload: str | None = Field(
+        default=None,
+        description="A picture for the cover: the upload_id of a PNG, JPEG or WebP from "
+        "create_upload.",
+    )
 
 
 class ContentSlide(SlideText):
@@ -287,18 +299,9 @@ class RemoteTools:
         pages = carousel_pages(slides)
         label = pagination_label(pagination)
         graphics = []
-        for page, slide in enumerate(slides, start=2):
+        for page, slide in enumerate((cover, *slides), start=1):
             try:
-                graphics.append(
-                    graphic_fields(
-                        slide.image_url,
-                        slide.image_upload,
-                        slide.icon_svg,
-                        slide.icon_url,
-                        slide.icon_upload,
-                        slide.icon_name,
-                    )
-                )
+                graphics.append(graphic_fields(**slide.model_dump(include=set(GRAPHICS))))
             except AssetsError as exc:
                 raise AssetsError(f"Slide {page}: {exc}") from None
         bundle = bundle or await self._carousel_bundle(client)

@@ -39,7 +39,6 @@ from cards import (
     LIST_TEMPLATES,
     MAX_CAROUSEL_SLIDES,
     CarouselClosing,
-    CarouselCover,
 )
 from client import AssetsClient, PublishClient, TranscribeClient
 from errors import AssetsError, ConfigError
@@ -67,7 +66,15 @@ from publishing import (
     YouTube,
 )
 from remote_config import RemoteConfig, load_remote_config
-from remote_tools import REMOTE, TRANSCRIBE, ContentSlide, RemoteTools, Result, Transcriptions
+from remote_tools import (
+    REMOTE,
+    TRANSCRIBE,
+    CarouselCover,
+    ContentSlide,
+    RemoteTools,
+    Result,
+    Transcriptions,
+)
 from version import __version__
 
 logger = logging.getLogger(__name__)
@@ -109,11 +116,11 @@ CREATE_UPLOAD = """\
 Get a URL that takes one image or icon file for a card. Run the returned command in your code \
 execution environment, with the path of the file in place of FILE; files the user attached to \
 the conversation are usually below /mnt/user-data/uploads/. Then pass upload_id to render_card \
-or to a slide of render_carousel: as image_upload for a PNG, JPEG or WebP, as icon_upload for an \
-SVG. The URL takes one file, up to max_bytes, within 15 minutes. If the command cannot reach the \
-host, the code execution environment may not reach this domain: tell the user that it has to be \
-added under "Additional allowed domains" in the settings of Claude, and show the exact output of \
-the command."""
+or to the cover or a slide of render_carousel: as image_upload for a PNG, JPEG or WebP, as \
+icon_upload for an SVG. The URL takes one file, up to max_bytes, within 15 minutes. If the \
+command cannot reach the host, the code execution environment may not reach this domain: tell \
+the user that it has to be added under "Additional allowed domains" in the settings of Claude, \
+and show the exact output of the command."""
 
 GRAPHIC_SOURCES = f"""\
 A template that accepts an image takes image_url, a public https address of a PNG, JPEG or WebP, \
@@ -163,6 +170,9 @@ document post, and the command downloads it as well.
 {SHOW_IN_CHAT}
 
 {CAROUSEL_WRITING}
+
+The cover can show a picture, from image_url or image_upload, when its template accepts an image, \
+which list_templates reports as accepts_image.
 
 A content slide can carry a graphic under its text: a pictogram, drawn in the accent color or, \
 with icon_color 'text', in the text color; or a picture shown as it is, from image_url or \

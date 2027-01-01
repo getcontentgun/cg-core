@@ -55,7 +55,7 @@ makes one point, with a short headline and a body of one or two sentences. The c
 resolves the topic in its headline and asks the reader an open question in cta."""
 
 
-class CarouselCover(BaseModel):
+class CoverText(BaseModel):
     headline: str = Field(description="The hook that makes people swipe, about six words.")
     topic: str | None = Field(
         default=None,
@@ -157,7 +157,7 @@ def carousel_pages(slides: Sequence[object]) -> int:
 def carousel_bodies(
     *,
     bundle: str,
-    cover: CarouselCover,
+    cover: CoverText,
     slides: Sequence[SlideText],
     closing: CarouselClosing,
     graphics: Sequence[Mapping[str, str] | None],
@@ -166,8 +166,9 @@ def carousel_bodies(
     format: str | None = None,
     icon_color: str | None = None,
 ) -> list[dict[str, str]]:
-    """One request body per slide. graphics holds, per content slide, the body keys of its
-    image or icon; icon_color goes along with an icon only."""
+    """One request body per slide. graphics holds, for the cover and then every content slide, the
+    body keys of its image or icon; icon_color goes along with an icon only."""
+    of_cover, *of_slides = graphics
     pages = len(slides) + 2
     shared = present({"format": format, "handle": handle})
     bodies: list[dict[str, str]] = [
@@ -175,9 +176,10 @@ def carousel_bodies(
             "template": f"{bundle}/{CAROUSEL_COVER}",
             **present({"headline": cover.headline, "topic": cover.topic, "subline": cover.subline}),
             **shared,
+            **(of_cover or {}),
         }
     ]
-    for page, (slide, graphic) in enumerate(zip(slides, graphics, strict=True), start=2):
+    for page, (slide, graphic) in enumerate(zip(slides, of_slides, strict=True), start=2):
         body = {
             "template": f"{bundle}/{CAROUSEL_CONTENT}",
             **present(

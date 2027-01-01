@@ -233,9 +233,9 @@ start, and so does any other key at the top of the file or in `[carousel]`. A sl
 render therefore never reaches a chat. Pagination and handle can be left out: whoever renders the
 carousel numbers the slides and sets the handle.
 
-`render_carousel` passes on headline, topic and subline of the cover, headline, body and the
-graphic of a content slide, and headline and cta of the closing slide. Further fields of an example
-slide, such as a `highlight`, and an icon on the cover or the closing slide are part of the
+`render_carousel` passes on headline, topic, subline and the image of the cover, headline, body and
+the graphic of a content slide, and headline and cta of the closing slide. Further fields of an
+example slide, such as a `highlight`, and an icon on the cover or the closing slide are part of the
 example, but not of the carousel Claude renders from it.
 
 ## Isolation

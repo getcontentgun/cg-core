@@ -358,6 +358,29 @@ async def test_the_cover_subline_is_passed_through(tools, service):
     }
 
 
+async def test_the_cover_carries_its_picture_into_png_and_pdf(tools, service, pictures):
+    (pictures / "photo.jpg").write_bytes(b"jpg-bytes")
+    slides = carousel(1)
+    slides["cover"] = CarouselCover(headline="Drei Fehler", image_path=str(pictures / "photo.jpg"))
+    result = await tools.render_carousel(output_dir="c", pdf=True, **slides)
+    assert service.bodies[0] == {
+        "template": "brand/carousel-cover",
+        "headline": "Drei Fehler",
+        "image": base64.b64encode(b"jpg-bytes").decode("ascii"),
+    }
+    assert not any("image" in body for body in service.bodies[1:])
+    assert service.documents == [{"slides": service.bodies}]
+    assert "- 01.png: brand/carousel-cover, image" in result.summary
+
+
+async def test_the_picture_of_the_cover_is_checked_before_any_request(tools, service):
+    slides = carousel(1)
+    slides["cover"] = CarouselCover(headline="Drei Fehler", image_path="gone.jpg")
+    with pytest.raises(AssetsError, match="^Slide 1: The image .*gone.jpg does not exist.$"):
+        await tools.render_carousel(output_dir="c", **slides)
+    assert service.bodies == []
+
+
 async def test_the_pdf_holds_the_same_slides_and_lands_next_to_them(tools, service, root):
     result = await tools.render_carousel(output_dir="c", pdf=True, **carousel(2))
     assert (root / "c" / "carousel.pdf").read_bytes() == PDF

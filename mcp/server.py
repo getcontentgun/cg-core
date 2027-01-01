@@ -25,12 +25,11 @@ from cards import (
     LIST_TEMPLATES,
     MAX_CAROUSEL_SLIDES,
     CarouselClosing,
-    CarouselCover,
 )
 from client import AssetsClient
 from config import ConfigError, load_config
 from errors import AssetsError
-from tools import CarouselSlide, Rendering, Tools
+from tools import CarouselCover, CarouselSlide, Rendering, Tools
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +73,9 @@ pdf, the same slides also go into carousel.pdf, one page each, which LinkedIn ta
 post.
 
 {CAROUSEL_WRITING}
+
+The cover can show a picture, from image_path, when its template accepts an image, which \
+list_templates reports as accepts_image.
 
 A content slide can carry a graphic under its text: a pictogram, drawn in the accent color or, \
 with icon_color 'text', in the text color, or image_path for a picture shown as it is. {ICONS} \
@@ -199,7 +201,13 @@ def build_server(tools: Tools) -> MCPServer:
                 "absolute path inside it. Created if it does not exist."
             ),
         ],
-        cover: Annotated[CarouselCover, Field(description="The first slide.")],
+        cover: Annotated[
+            CarouselCover,
+            Field(
+                description="The first slide. Its image_path is a file inside one of these "
+                f"folders: {image_roots}."
+            ),
+        ],
         slides: Annotated[
             list[CarouselSlide],
             Field(

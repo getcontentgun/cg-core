@@ -615,6 +615,42 @@ async def test_a_slide_with_two_sources_is_refused_before_any_request():
     assert service.requests == []
 
 
+@pytest.mark.parametrize(
+    ("source", "value"),
+    [("image_url", "https://example.com/photo.jpg"), ("image_upload", "up_abc")],
+)
+async def test_the_cover_carries_its_picture_into_png_and_pdf(source, value):
+    service = FakeService()
+    cover = CAROUSEL["cover"] | {source: value}
+    async with connected(service) as (remote, token):
+        result = await tool(
+            remote.client, token, "render_carousel", CAROUSEL | {"cover": cover, "pdf": True}
+        )
+    assert service.bodies[0] == {
+        "template": "demo/carousel-cover",
+        "headline": "Drei Dinge",
+        "topic": "Thema",
+        source: value,
+        "output": "url",
+    }
+    assert not any(source in body for body in service.bodies[1:])
+    assert service.documents[0]["slides"][0][source] == value
+    assert f"1. {STORED}01.png (demo/carousel-cover, image)" in text_of(result)
+
+
+async def test_a_cover_with_two_pictures_is_refused_before_any_request():
+    service = FakeService()
+    cover = {"headline": "Drei Dinge", "image_url": "https://example.com/a.png"}
+    cover["image_upload"] = "up_abc"
+    async with connected(service) as (remote, token):
+        result = await tool(remote.client, token, "render_carousel", CAROUSEL | {"cover": cover})
+    assert (
+        text_of(result)
+        == "Slide 1: Pass one image or icon, not image_url and image_upload together."
+    )
+    assert service.requests == []
+
+
 async def test_a_failing_slide_is_named():
     service = FakeService()
     service.fail_render = 3
@@ -635,6 +671,8 @@ async def test_the_render_tools_describe_the_limits_and_take_one_kind_of_source(
     assert annotations["list_templates"]["readOnlyHint"] is True
     assert annotations["render_card"]["destructiveHint"] is False
     slide = next(entry for entry in listed if entry["name"] == "render_carousel")["inputSchema"]
+    cover = slide["$defs"]["CarouselCover"]["properties"]
+    assert set(cover) == {"headline", "topic", "subline", "image_url", "image_upload"}
     properties = slide["$defs"]["ContentSlide"]["properties"]
     assert set(properties) == {
         "headline",

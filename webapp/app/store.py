@@ -120,6 +120,25 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
             expires_at BIGINT NOT NULL
         )""",
     ),
+    (
+        """CREATE TABLE stripe_customers (
+            tenant TEXT PRIMARY KEY REFERENCES tenants (name) ON DELETE CASCADE,
+            customer TEXT NOT NULL UNIQUE,
+            live INTEGER NOT NULL,
+            subscription TEXT,
+            status TEXT,
+            paid_until TEXT,
+            trial_ends_on TEXT,
+            invoice_error TEXT,
+            asked_at BIGINT NOT NULL
+        )""",
+        """UPDATE billing_addresses SET country = 'DE'
+        WHERE LOWER(country) IN ('', 'de', 'deutschland', 'germany')""",
+        """UPDATE billing_addresses SET country = 'AT'
+        WHERE LOWER(country) IN ('at', 'Österreich', 'österreich', 'austria')""",
+        """UPDATE billing_addresses SET country = 'CH'
+        WHERE LOWER(country) IN ('ch', 'schweiz', 'switzerland')""",
+    ),
 )
 
 
@@ -199,6 +218,23 @@ class BillingAddress:
 
 
 @dataclass(frozen=True)
+class StripeCustomer:
+    """The customer that a tenant is at Stripe, with what Stripe has said about its subscription at
+    asked_at. status is a word of Stripe, payments.py says what it means. live tells a customer of
+    the live mode from one of a sandbox, which the other mode does not know. invoice_error is why
+    Stripe cannot issue the last invoice."""
+
+    customer: str
+    live: bool
+    subscription: str | None
+    status: str | None
+    paid_until: str | None
+    trial_ends_on: str | None
+    invoice_error: str | None
+    asked_at: int
+
+
+@dataclass(frozen=True)
 class Tenant:
     """A tenant with everything that belongs to it. Without a brand it sees every bundle, the
     built-in demo included. An API key counts only while the module api is on."""
@@ -217,6 +253,7 @@ class Tenant:
     api_keys: tuple[str, ...] = ()
     subscription: Subscription | None = None
     billing: BillingAddress | None = None
+    stripe: StripeCustomer | None = None
 
     @property
     def modules(self) -> frozenset[str]:
@@ -313,6 +350,7 @@ class Store:
         api_keys = self._by_tenant("api_keys", lambda row: row["hash"])
         subscriptions = self._one_each("subscriptions", Subscription)
         billing = self._one_each("billing_addresses", BillingAddress)
+        stripe = self._one_each("stripe_customers", StripeCustomer)
         return [
             Tenant(
                 name=row["name"],
@@ -329,6 +367,7 @@ class Store:
                 api_keys=api_keys.get(row["name"], ()),
                 subscription=subscriptions.get(row["name"]),
                 billing=billing.get(row["name"]),
+                stripe=stripe.get(row["name"]),
             )
             for row in self._db.execute("SELECT * FROM tenants ORDER BY id").fetchall()
         ]
@@ -405,6 +444,8 @@ class Store:
                 self.subscribe(tenant.name, tenant.subscription)
             if tenant.billing is not None:
                 self.bill(tenant.name, tenant.billing)
+            if tenant.stripe is not None:
+                self.update_stripe(tenant.name, tenant.stripe)
 
     def remove_tenant(self, tenant: str) -> None:
         """Deletes a tenant and everything that belongs to it."""
@@ -554,6 +595,18 @@ class Store:
     def bill(self, tenant: str, billing: BillingAddress) -> None:
         """Stores the billing address of a tenant in place of the one it had."""
         self._replace("billing_addresses", tenant, asdict(billing))
+
+    def update_stripe(self, tenant: str, stripe: StripeCustomer) -> None:
+        """Stores what Stripe says about a tenant in place of what it has said before."""
+        values = asdict(stripe) | {"live": int(stripe.live)}
+        self._replace("stripe_customers", tenant, values)
+
+    def tenant_at_stripe(self, customer: str) -> Tenant | None:
+        """The tenant that is this customer at Stripe."""
+        row = self._db.execute(
+            "SELECT tenant FROM stripe_customers WHERE customer = ?", (customer,)
+        ).fetchone()
+        return None if row is None else self.tenant(row["tenant"])
 
     def _replace(self, table: str, tenant: str, values: dict[str, object]) -> None:
         with self.transaction():

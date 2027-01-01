@@ -78,6 +78,7 @@ export const ACME: TenantView = {
   has_key: true,
   subscription: agreed(),
   billing: null,
+  payment: null,
 };
 
 /** As an import leaves a tenant: no company, no plan and no names. */

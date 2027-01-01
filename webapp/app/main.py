@@ -16,7 +16,7 @@ from app.logs import configure_logging
 from app.mailer import Mailer
 from app.previews import Previews, forget_others
 from app.request_id import RequestIdMiddleware
-from app.routers import account, health, login, plans, templates, tenants
+from app.routers import account, health, login, payments, plans, templates, tenants
 from app.store import open_store
 
 logger = logging.getLogger(__name__)
@@ -28,6 +28,8 @@ ROUTERS = (
     templates.router,
     plans.router,
     tenants.router,
+    payments.router,
+    payments.messages,
 )
 
 

@@ -45,7 +45,7 @@ BILLING = {
     "street": "Main Street 2",
     "zip": "12345",
     "city": "Town",
-    "country": "Germany",
+    "country": "DE",
     "vat_id": "",
     "email": "AP@acme.example",
 }
@@ -78,13 +78,14 @@ async def ask(client, name, change):
     return await client.request(method, f"/api/tenants/{name}/{path}", json=body)
 
 
-# Every route that somebody has to sign in for.
+# Every route that somebody has to sign in for. Stripe proves with a signature who it is.
+OPEN = {"/health", "/api/login", "/api/login/code", "/api/logout", "/webhooks/stripe"}
 CLOSED = [
     (method, route.path)
     for router in ROUTERS
     for route in router.routes
     for method in route.methods
-    if route.path not in {"/health", "/api/login", "/api/login/code", "/api/logout"}
+    if route.path not in OPEN
 ]
 FOR_ADMINS = [(method, path) for method, path in CLOSED if path.startswith(ADMIN_PATHS)]
 FOR_USERS = sorted(set(CLOSED) - set(FOR_ADMINS) - {("GET", "/api/me")})
@@ -103,14 +104,14 @@ async def answers_of(client, routes):
 async def test_every_route_but_the_login_needs_a_session(config, assets):
     async with running(config) as client:
         found = await answers_of(client, CLOSED)
-    assert len(found) == 25
+    assert len(found) == 26
     assert set(found.values()) == {(401, "Unauthorized.")}, found
 
 
 async def test_a_user_gets_nowhere_that_is_for_the_admin(config, filled, assets, outbox):
     async with signed_in(config, outbox, USER) as client:
         found = await answers_of(client, FOR_ADMINS)
-    assert len(found) == 18
+    assert len(found) == 19
     assert set(found.values()) == {(403, "Only an admin may do that.")}, found
     assert (filled.tenants(), assets.loaded, assets.asked) == (list(SAMPLES), [], [])
 
@@ -173,12 +174,13 @@ async def test_the_list_has_all_but_the_hashes(config, filled, outbox):
             "street": "Main Street 1",
             "zip": "12345",
             "city": "Town",
-            "country": "",
+            "country": "DE",
             "vat_id": "",
             "email": "ap@acme.example",
             "changed_at": NOW,
             "changed_by": "console",
         },
+        "payment": None,
     }
 
 
@@ -338,6 +340,18 @@ async def test_what_the_other_services_have_no_use_for_loads_nothing(
     }
     acme = filled.tenant("acme")
     assert (acme.modules, assets.loaded) == (ACME.modules, [])
+
+
+async def test_a_country_is_one_of_two_letters(config, filled, outbox):
+    async with signed_in(config, outbox) as client:
+        changes = [{"country": country} for country in ("at", "", "Germany", "XX")]
+        answers = [
+            await ask(client, "acme", ("PUT", "billing", BILLING | change)) for change in changes
+        ]
+    assert [answer.json()["billing"]["country"] for answer in answers[:2]] == ["AT", "DE"]
+    assert [(answer.status_code, answer.json()["code"]) for answer in answers[2:]] == [
+        (400, "invalid_country")
+    ] * 2
 
 
 async def test_an_agreement_without_an_end_takes_the_end_away(config, filled, outbox):

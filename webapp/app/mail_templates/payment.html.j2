@@ -1,0 +1,24 @@
+{% extends "base.html.j2" %}
+{% block content %}
+<h1>{{ title }}</h1>
+
+<p>Hallo,</p>
+
+{% if state == "failed" %}
+<p>eine Zahlung von {{ company }} ist gescheitert. Stripe versucht es von selbst noch einmal.</p>
+
+<p>Gesperrt ist nichts. Ob du {{ company }} sperrst, entscheidest du.</p>
+{% elif state == "ended" %}
+<p>das Abo von {{ company }} bei Stripe ist beendet. Abgebucht wird nichts mehr.</p>
+
+<p>Gesperrt ist nichts. Ob du {{ company }} sperrst, entscheidest du.</p>
+{% else %}
+<p>Stripe kann für {{ company }} keine richtige Rechnung ausstellen. Der Grund in den Worten von Stripe:</p>
+
+<p lang="en">{{ problem }}</p>
+
+<p>Meistens liegt es an der Rechnungsadresse. Speichere sie noch einmal, dann prüft Stripe sie neu.</p>
+{% endif %}
+
+<p><a href="{{ page }}" class="button">Zum Kunden</a></p>
+{% endblock %}

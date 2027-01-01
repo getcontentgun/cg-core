@@ -7,11 +7,12 @@ import { Problem } from "../../ui/layout";
 import { PlanDetails, PlanHead } from "../plan-details";
 import { TermsFields, useTerms } from "../terms";
 import { useCustomer } from "./customer";
+import { Payment, PaymentEffect } from "./payment";
 
 export function PlanTab() {
   const { tenant, plan, forget } = useCustomer();
   const [editing, setEditing] = useState(false);
-  const { subscription, bundles, users, modules } = tenant;
+  const { subscription, bundles, users, modules, payment } = tenant;
   if (editing) {
     return <PlanForm onDone={() => setEditing(false)} />;
   }
@@ -44,6 +45,7 @@ export function PlanTab() {
           )}
         </PlanDetails>
       )}
+      {subscription && payment && <Payment payment={payment} />}
     </div>
   );
 }
@@ -64,6 +66,7 @@ function PlanForm({ onDone }: { onDone: () => void }) {
     <form className="flex max-w-180 flex-col gap-10" onSubmit={submit}>
       <TermsFields plans={plans} terms={terms} onChange={change} withEnd />
       <div className="flex flex-col gap-4">
+        {tenant.subscription && tenant.payment && <PaymentEffect payment={tenant.payment} />}
         <Problem error={problemOf("plan")} />
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
           <p className="text-soft">{summary}</p>

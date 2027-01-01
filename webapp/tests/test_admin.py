@@ -4,12 +4,24 @@ import os
 import re
 import time
 from dataclasses import replace
+from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from app import admin, previews, tenants
 from app.store import MONTH, YEAR, Brand, Subscription
-from tests.conftest import ACME, REFUSAL, SAMPLES, SOLO, STUDIO, fill, key_hash, settings_for
+from tests.conftest import (
+    ACME,
+    NOW,
+    REFUSAL,
+    SAMPLES,
+    SOLO,
+    STUDIO,
+    fill,
+    key_hash,
+    settings_for,
+)
 
 KEY = re.compile(r"^    ([0-9a-f]{64})$", re.MULTILINE)
 QUESTION = re.compile(r"[^\n]*\[Y/n\]: ")
@@ -24,6 +36,16 @@ def run(config, assets, capsys, monkeypatch):
         return code, output.out, output.err
 
     return command
+
+
+@pytest.fixture
+def paying(run, filled, stripe, monkeypatch):
+    """Stripe is on, and acme has entered how it pays. Its free months have not begun."""
+    monkeypatch.setattr(admin, "time", SimpleNamespace(time=lambda: NOW))
+    run("checkout", "acme")
+    stripe.pay()
+    run("payments", "acme")
+    return stripe
 
 
 def hash_of(out):
@@ -66,7 +88,7 @@ def test_show_has_all_that_is_stored(run, filled):
         "  Domain: acme.example",
         "  Domain: events.acme.example",
         "  API keys: 1",
-        "  Billing address: Acme GmbH, Main Street 1, 12345 Town, ap@acme.example",
+        "  Billing address: Acme GmbH, Main Street 1, 12345 Town, DE, ap@acme.example",
     ]
     _, out, _ = run("show", "studio")
     assert "  Bundles: every one, the built-in demo included" in out
@@ -298,6 +320,58 @@ def test_the_billing_address_is_shown_and_changed(run, filled, assets):
     assert assets.loaded == []
 
 
+def test_checkout_shows_what_is_paid_who_gets_the_invoices_and_the_link(
+    run, filled, stripe, monkeypatch
+):
+    monkeypatch.setattr(admin, "time", SimpleNamespace(time=lambda: NOW))
+    code, out, _ = run("checkout", "acme")
+    (link,) = stripe.links.values()
+    assert (code, out) == (
+        0,
+        "acme pays for corporate, 99.00 € a month, from 2027-01-01, 2 months free.\n"
+        "The invoices go to Acme GmbH, Main Street 1, 12345 Town, DE, ap@acme.example.\n"
+        f"The link works once and until 2026-12-25 09:13:\n\n    {link['url']}\n\n",
+    )
+    nothing_to_pay = "admin: studio has no plan, so there is nothing to pay.\n"
+    assert run("checkout", "studio") == (1, "", nothing_to_pay)
+
+
+def test_the_payments_of_the_tenants_are_shown(run, paying):
+    assert run("payments") == (0, "acme: first charge on 2027-03-01\n", "")
+    assert run("payments", "studio") == (0, "studio: no payment method yet\n", "")
+    _, out, _ = run("list")
+    assert out.splitlines()[:2] == [
+        "acme: Acme GmbH; corporate, 99.00 € a month; first charge on 2027-03-01; "
+        "owner team@acme.example; active",
+        "studio: no company; no plan; owner team@studio.example; no bundle",
+    ]
+    assert "\n  Payment: first charge on 2027-03-01\n" in run("show", "acme")[1]
+    assert "Payment" not in run("show", "studio")[1]
+
+
+def test_a_plan_and_an_address_go_to_stripe_first(run, filled, paying):
+    assert run("plan", "acme", "corporate", "--price", "129", "--free-months", "3") == (
+        0,
+        "The plan of acme is corporate, 129.00 € a month, from 2027-01-01, 3 months free.\n"
+        "Payment of acme: first charge on 2027-04-01.\n",
+        "",
+    )
+    assert run("billing", "acme", "--zip", "54321")[0] == 0
+    (customer,) = paying.customers.values()
+    assert customer["address"]["postal_code"] == "54321"
+    before = filled.tenants()
+    paying.instead["POST"] = (400, {"message": "No."})
+    for argv in (("plan", "acme", "creative"), ("billing", "acme", "--zip", "12345")):
+        assert run(*argv) == (1, "", "admin: Stripe says: No.\n")
+    assert filled.tenants() == before
+
+
+def test_without_stripe_the_commands_for_it_say_so(run, filled):
+    for command in ("checkout", "payments"):
+        code, _, err = run(command, "acme")
+        assert (code, err) == (1, "admin: Stripe is off, because STRIPE_SECRET_KEY is not set.\n")
+
+
 def test_the_catalog_is_shown_and_its_prices_change(run, filled):
     code, out, _ = run("plans")
     assert (code, out) == (
@@ -332,6 +406,18 @@ def test_remove_wants_the_name_typed_in(run, filled, assets, config):
     assert code == 0 and out.endswith("Deleted acme.\n")
     assert filled.tenants() == [STUDIO, SOLO]
     assert b"acme" not in config.tenants_file.read_bytes()
+
+
+def test_remove_ends_what_the_tenant_pays(run, filled, paying):
+    paying.instead["DELETE"] = httpx.ConnectError("refused")
+    assert run("remove", "acme", "--yes") == (1, "", "admin: Stripe cannot be reached: refused.\n")
+    assert filled.tenant("acme").stripe.status == "trialing"
+    paying.instead.clear()
+    code, out, _ = run("remove", "acme", stdin="acme\n")
+    assert "What it pays through Stripe ends at once. Its invoices stay at Stripe.\n" in out
+    assert code == 0 and out.endswith("acme pays nothing more.\nDeleted acme.\n")
+    assert [one["status"] for one in paying.subscriptions.values()] == ["canceled"]
+    assert len(paying.customers) == 1
 
 
 def test_remove_leaves_nothing_readable_in_the_files_of_the_database(run, filled, config):

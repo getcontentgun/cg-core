@@ -1,8 +1,9 @@
 import type { SubmitEvent } from "react";
 import { explain, fieldOf } from "../api/explain";
 import type { Billing, BillingAddress } from "../api/schema";
+import { COUNTRIES, GERMANY } from "../lib/countries";
 import { Button } from "../ui/button";
-import { Field } from "../ui/field";
+import { Field, Select } from "../ui/field";
 import { Problem, Saved } from "../ui/layout";
 import { useSaved } from "../ui/moment";
 
@@ -35,8 +36,8 @@ interface BillingFormProps {
 /** The billing address of a customer, for the admin and for its owner. */
 export function BillingForm({ billing, company, busy, problem, onSave }: BillingFormProps) {
   const [saved, setSaved] = useSaved();
-  const first: Partial<Billing> = billing ?? { company, country: "Deutschland" };
-  const wrong = fieldOf(problem) && explain(problem).text;
+  const first: Partial<Billing> = billing ?? { company, country: GERMANY };
+  const wrong = fieldOf(problem);
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -63,19 +64,39 @@ export function BillingForm({ billing, company, busy, problem, onSave }: Billing
         </p>
       </div>
       <div className="grid grid-cols-6 gap-x-4 gap-y-5">
-        {FIELDS.map(({ name, label, width, optional }) => (
-          <Field
-            key={name}
-            label={label}
-            name={name}
-            type={name === "email" ? "email" : "text"}
-            required={!optional}
-            maxLength={name === "email" ? 254 : 200}
-            defaultValue={first[name] ?? ""}
-            className={width}
-            error={name === "email" ? wrong : undefined}
-          />
-        ))}
+        {FIELDS.map(({ name, label, width, optional }) =>
+          name === "country" ? (
+            <Select
+              key={name}
+              label={label}
+              name={name}
+              required
+              defaultValue={first.country}
+              className={width}
+            >
+              {COUNTRIES.every(({ code }) => code !== first.country) && (
+                <option value="">Bitte wählen</option>
+              )}
+              {COUNTRIES.map(({ code, name }) => (
+                <option key={code} value={code}>
+                  {name}
+                </option>
+              ))}
+            </Select>
+          ) : (
+            <Field
+              key={name}
+              label={label}
+              name={name}
+              type={name === "email" ? "email" : "text"}
+              required={!optional}
+              maxLength={name === "email" ? 254 : 200}
+              defaultValue={first[name] ?? ""}
+              className={width}
+              error={wrong === name ? explain(problem).text : undefined}
+            />
+          ),
+        )}
       </div>
       {!wrong && <Problem error={problem} />}
       <div className="flex flex-wrap items-center gap-4">

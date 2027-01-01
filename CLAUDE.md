@@ -11,7 +11,7 @@ deployment.
 | `mcp/` | `contentgun-mcp` | The MCP servers for claude.ai and for the Claude desktop app |
 | `publish/` | `contentgun-publish` | Publishes and plans posts on the social networks and reads their numbers |
 | `transcribe/` | `contentgun-transcribe` | Turns a recording into text |
-| `webapp/` | `contentgun-webapp` | Keeps the tenants with their plans, users and keys, writes the tenants file for the others, and is the web app: customers find their templates, the help and their settings there, and the admin manages all of them |
+| `webapp/` | `contentgun-webapp` | Keeps the tenants with their plans, users and keys, writes the tenants file for the others, has Stripe charge them, and is the web app: customers find their templates, the help and their settings there, and the admin manages all of them |
 
 Every folder has a `CLAUDE.md` of its own with the rules for its code, and `assets/bundles/` one for
 templates. Every service is its own Docker build context, has its own requirements and imports

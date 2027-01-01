@@ -1,0 +1,21 @@
+Hallo,
+
+{% if state == "failed" %}
+eine Zahlung von {{ company }} ist gescheitert. Stripe versucht es von selbst noch einmal.
+
+Gesperrt ist nichts. Ob du {{ company }} sperrst, entscheidest du.
+{% elif state == "ended" %}
+das Abo von {{ company }} bei Stripe ist beendet. Abgebucht wird nichts mehr.
+
+Gesperrt ist nichts. Ob du {{ company }} sperrst, entscheidest du.
+{% else %}
+Stripe kann für {{ company }} keine richtige Rechnung ausstellen. Der Grund in den Worten von Stripe:
+
+{{ problem }}
+
+Meistens liegt es an der Rechnungsadresse. Speichere sie noch einmal, dann prüft Stripe sie neu.
+{% endif %}
+
+Zum Kunden:
+
+  {{ page }}

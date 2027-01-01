@@ -8,7 +8,8 @@ from app.config import ROOT_DIR, Settings
 from app.logs import JsonFormatter
 from app.main import create_app
 from app.tenants_file import exported, render
-from tests.conftest import SAMPLES, running, settings_for
+from tests.conftest import SAMPLES, SITE, running, settings_for
+from tests.fake_stripe import KEY, LIVE_KEY, SECRET
 
 SMTP = {
     "mail": "smtp",
@@ -17,6 +18,8 @@ SMTP = {
     "smtp_user": "user",
     "smtp_password": "password",
 }
+
+STRIPE = {"stripe_secret_key": KEY, "public_app_url": SITE, "stripe_webhook_secret": SECRET}
 
 
 async def test_health_names_the_version(config):
@@ -66,6 +69,14 @@ async def test_a_second_service_on_the_same_database_does_not_start(config):
         ({"mail": "smtp"}, "SMTP_HOST must be set"),
         ({"mail": ""}, "SMTP_HOST must be set"),
         ({"smtp_host": "smtp.example"}, "MAIL=console sends no mail, but SMTP_HOST is set"),
+        ({"stripe_webhook_secret": SECRET}, "STRIPE_WEBHOOK_SECRET needs a STRIPE_SECRET_KEY"),
+        ({"stripe_secret_key": "pk_test_1"}, "STRIPE_SECRET_KEY must be a secret key"),
+        ({"stripe_secret_key": KEY}, "PUBLIC_APP_URL must be an http"),
+        (
+            {"stripe_secret_key": LIVE_KEY, "public_app_url": "http://app.contentgun.example"},
+            "PUBLIC_APP_URL must start with https://",
+        ),
+        (STRIPE | {"stripe_webhook_secret": "secret"}, "STRIPE_WEBHOOK_SECRET must be the signing"),
         (SMTP | {"smtp_password": ""}, "SMTP_USER and SMTP_PASSWORD go together"),
         (SMTP | {"mail_from": ""}, "MAIL_FROM must be a sender address"),
     ],
@@ -79,6 +90,17 @@ def test_the_service_names_the_setting_it_cannot_start_with(tmp_path, changes, m
 def test_the_settings_of_the_server_are_enough(tmp_path):
     (tmp_path / "config").mkdir()
     create_app(settings_for(tmp_path, **SMTP))
+    create_app(settings_for(tmp_path, **SMTP, **STRIPE))
+
+
+@pytest.mark.parametrize(
+    ("key", "is_live"),
+    [("sk_test_1", False), ("rk_test_1", False), ("sk_live_1", True), (" rk_live_1 ", True)],
+)
+def test_the_key_says_whether_real_money_moves(key, is_live):
+    settings = Settings(stripe_secret_key=key, public_app_url=f"{SITE}/")
+    assert (settings.stripe_is_live, settings.stripe_secret_key) == (is_live, key.strip())
+    assert settings.public_app_url == SITE
 
 
 def test_a_relative_path_starts_at_the_folder_of_the_service():

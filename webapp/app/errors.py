@@ -26,6 +26,7 @@ REFUSAL_STATUS = {
     "no_bundles": 502,
     "no_templates": 502,
     "no_preview": 502,
+    "no_stripe": 502,
 }
 
 

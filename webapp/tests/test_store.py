@@ -18,10 +18,15 @@ from app.store import (
     Membership,
     Plan,
     Store,
+    StripeCustomer,
     Subscription,
     User,
 )
 from tests.conftest import ACME, NOW, SAMPLES, STUDIO, key_hash, tenant_of
+
+AT_STRIPE = StripeCustomer(
+    "cus_1", False, "sub_1", "active", "2027-01-31", "2026-12-31", "No such place.", NOW
+)
 
 
 def tables_of(store):
@@ -198,9 +203,20 @@ def test_locking_again_keeps_the_time_of_the_first(store):
     assert store.tenant("acme") == ACME
 
 
+def test_what_stripe_says_takes_the_place_of_what_it_said_before(store):
+    for tenant in SAMPLES:
+        store.add_tenant(tenant)
+    store.update_stripe("acme", replace(AT_STRIPE, customer="cus_0"))
+    store.update_stripe("acme", AT_STRIPE)
+    assert store.tenants() == [replace(ACME, stripe=AT_STRIPE), *SAMPLES[1:]]
+    assert store.tenant_at_stripe("cus_1") == store.tenant("acme")
+    assert [store.tenant_at_stripe(customer) for customer in ("cus_0", "", None)] == [None] * 3
+
+
 def test_every_table_that_names_a_tenant_loses_its_rows_with_it(store):
     for tenant in SAMPLES:
         store.add_tenant(tenant)
+    store.update_stripe("acme", AT_STRIPE)
     assert all(rows_of(store, "acme").values())
     others = rows_of(store, "studio")
     store.remove_tenant("acme")
@@ -284,17 +300,52 @@ def test_only_the_sessions_of_admins_and_users_stay(store):
     assert [email for email in kept + gone if store.session(email, NOW)] == kept
 
 
-def test_a_database_of_the_first_release_keeps_its_tenants(tmp_path, monkeypatch):
-    with monkeypatch.context() as first_release:
-        first_release.setattr(store_module, "MIGRATIONS", MIGRATIONS[:1])
-        old = Store(tmp_path / DATABASE)
-        for tenant in SAMPLES:
-            old.add_tenant(tenant)
-        assert "sessions" not in tables_of(old)
-        old.close()
-    new = Store(tmp_path / DATABASE)
+@pytest.fixture
+def earlier(store, tmp_path, monkeypatch):
+    """Makes the database that a release before this one has left, with the rows of the store."""
+
+    def leave(release):
+        path = tmp_path / DATABASE
+        with monkeypatch.context() as patch:
+            patch.setattr(store_module, "MIGRATIONS", MIGRATIONS[:release])
+            old = Store(path)
+            tables = tables_of(old)
+            old.close()
+        with closing(sqlite3.connect(path)) as db:
+            db.execute("ATTACH ? AS store", (str(store.path),))
+            for table in tables:
+                db.execute(f"INSERT OR IGNORE INTO main.{table} SELECT * FROM store.{table}")
+            db.commit()
+        return path
+
+    return leave
+
+
+@pytest.mark.parametrize("release", range(1, len(MIGRATIONS)))
+def test_a_database_of_an_earlier_release_keeps_its_tenants(store, earlier, release):
+    for tenant in SAMPLES:
+        store.add_tenant(tenant)
+    new = Store(earlier(release))
     assert new.tenants() == list(SAMPLES)
-    assert "sessions" in tables_of(new)
+    assert tables_of(new) == tables_of(store)
+    new.close()
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("", "DE"),
+        ("Deutschland", "DE"),
+        ("Österreich", "AT"),
+        ("Switzerland", "CH"),
+        ("de", "DE"),
+        ("Atlantis", "Atlantis"),
+    ],
+)
+def test_a_country_from_before_gets_its_two_letters(store, earlier, before, after):
+    store.add_tenant(replace(ACME, billing=replace(ACME.billing, country=before)))
+    new = Store(earlier(2))
+    assert new.tenant("acme").billing.country == after
     new.close()
 
 

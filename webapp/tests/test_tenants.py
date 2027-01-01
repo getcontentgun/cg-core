@@ -5,6 +5,8 @@ from dataclasses import replace
 import pytest
 
 from app import tenants
+from app.config import ROOT_DIR
+from app.countries import COUNTRIES, EU, GERMANY
 from app.store import API, MONTH, PUBLISH, YEAR, Brand, Plan, Subscription, User
 from tests.conftest import ACME, NOW, SOLO, STUDIO, key_hash
 
@@ -163,5 +165,26 @@ def test_a_billing_address_keeps_the_fields_that_are_not_given():
     )
     first = tenants.billing_address(None, {"company": "Acme GmbH"}, now=NOW, by="console")
     assert (first.company, first.city, first.email) == ("Acme GmbH", "", "")
+    assert first.country == "DE"
     with pytest.raises(RuntimeError, match="'nobody' is no mail address"):
         tenants.billing_address(None, {"email": "nobody"}, now=NOW, by="console")
+
+
+@pytest.mark.parametrize(
+    ("given", "country"),
+    [("at", "AT"), (" CH ", "CH"), ("", "DE"), ("Germany", None), ("EU", None)],
+)
+def test_a_country_is_one_of_two_letters(given, country):
+    if country is None:
+        with pytest.raises(RuntimeError, match=f"'{given}' is no country: write it with two"):
+            tenants.billing_address(ACME.billing, {"country": given}, now=NOW, by="console")
+    else:
+        address = tenants.billing_address(ACME.billing, {"country": given}, now=NOW, by="console")
+        assert address.country == country
+
+
+def test_the_user_interface_offers_the_same_countries():
+    source = (ROOT_DIR / "frontend" / "src" / "lib" / "countries.ts").read_text(encoding="utf-8")
+    _, offered, _ = source.split("`")
+    assert sorted(offered.split()) == sorted(COUNTRIES)
+    assert EU < COUNTRIES and len(EU) == 27 and GERMANY in EU

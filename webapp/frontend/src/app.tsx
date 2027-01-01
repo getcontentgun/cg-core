@@ -23,11 +23,22 @@ import { OwnAccount, Settings } from "./pages/settings/settings";
 import { OwnTeam } from "./pages/settings/team";
 import { TemplatePage } from "./pages/template";
 import { Templates } from "./pages/templates";
+import { Thanks } from "./pages/thanks";
 import { Problem } from "./ui/layout";
+
+/** Stripe sends people here who never sign in, so that page comes before the question who it is. */
+export function App() {
+  return (
+    <Routes>
+      <Route path="danke" element={<Thanks />} />
+      <Route path="*" element={<SignedIn />} />
+    </Routes>
+  );
+}
 
 /** Whoever has not signed in sees the sign-in, at any address, and then the page that belongs to
  * the address. */
-export function App() {
+function SignedIn() {
   const [me, setMe] = useState<Me | null>();
   const [problem, setProblem] = useState<unknown>();
   const session = useMemo(() => me && { me, setMe }, [me]);

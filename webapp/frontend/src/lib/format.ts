@@ -5,6 +5,11 @@ export type Period = Subscription["period"];
 const NUMBER = new Intl.NumberFormat("de-DE");
 const DAY = new Intl.DateTimeFormat("de-DE", { dateStyle: "long", timeZone: "UTC" });
 const MONTH = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric", timeZone: "UTC" });
+const TIME = new Intl.DateTimeFormat("de-DE", {
+  dateStyle: "long",
+  timeStyle: "short",
+  timeZone: "Europe/Berlin",
+});
 const LIST = new Intl.ListFormat("de", { type: "conjunction" });
 const WORDS = "zwei drei vier fünf sechs sieben acht neun zehn elf zwölf".split(" ");
 
@@ -50,6 +55,9 @@ export const today = () =>
   new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin", dateStyle: "short" });
 
 export const longDay = (day: string) => DAY.format(new Date(day));
+
+/** A time in seconds as a day with the hour, where the customers are. */
+export const timeOf = (seconds: number) => TIME.format(new Date(seconds * 1000));
 
 const longMonth = (day: string) => MONTH.format(new Date(day));
 

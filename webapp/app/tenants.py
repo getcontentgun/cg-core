@@ -12,6 +12,7 @@ from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 from app.config import Settings
+from app.countries import COUNTRIES, GERMANY
 from app.errors import Refusal
 from app.rules import DOMAIN, NAME, NAME_RULE, is_address, normalize
 from app.store import (
@@ -94,6 +95,14 @@ def checked_domain(domain: str) -> str:
             "and a name with non-ASCII letters in its xn-- form.",
         )
     return domain
+
+
+def checked_country(country: str) -> str:
+    if country.upper() not in COUNTRIES:
+        raise Refusal(
+            "invalid_country", f"{country!r} is no country: write it with two letters, such as DE."
+        )
+    return country.upper()
 
 
 def checked_day(day: str) -> str:
@@ -282,11 +291,13 @@ def remove(tenant: str) -> Change:
 def billing_address(
     before: BillingAddress | None, changes: Mapping[str, str], *, now: int, by: str
 ) -> BillingAddress:
-    """The billing address of a tenant after a change of some of its fields."""
+    """The billing address of a tenant after a change of some of its fields. Without a country it is
+    in Germany."""
     values = {
         field: changes.get(field, "" if before is None else getattr(before, field)).strip()
         for field in BILLING_FIELDS
     }
     if values["email"]:
         values["email"] = checked_address(values["email"])
+    values["country"] = checked_country(values["country"] or GERMANY)
     return BillingAddress(**values, changed_at=now, changed_by=by)

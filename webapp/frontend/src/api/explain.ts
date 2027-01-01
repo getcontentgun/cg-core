@@ -20,6 +20,14 @@ const SENTENCES: Record<string, string | ((details: Details) => string)> = {
   unknown_tenant: "Diesen Kunden gibt es nicht.",
   unknown_user: "Dieser User ist nicht mehr eingetragen.",
   no_templates: "Die Templates lassen sich gerade nicht laden. Versuch es gleich noch einmal.",
+  billing_incomplete: "Trag zuerst die ganze Rechnungsadresse ein.",
+  invalid_address: "Diese Adresse gibt es so nicht. Prüf PLZ, Ort und Land.",
+  invalid_vat_id: "Das ist keine gültige USt-IdNr.",
+  vat_id_missing: "In einem anderen Land der EU geht es nicht ohne USt-IdNr.",
+  no_price: "Der Plan kostet nichts, dafür gibt es keinen Zahlungslink.",
+  ends_before: "Der Plan endet vor der ersten Abbuchung.",
+  pays_already: "Der Kunde zahlt schon. Lade die Seite neu.",
+  no_stripe: "Das hat gerade nicht geklappt. Versuch es gleich noch einmal.",
   user_limit: ({ limit }) =>
     `Im Plan ${limit === 1 ? "ist" : "sind"} ${limit} User enthalten. Für mehr änderst du zuerst den Plan.`,
 };
@@ -28,6 +36,7 @@ const SENTENCES: Record<string, string | ((details: Details) => string)> = {
 const LEADS: Record<string, string> = {
   not_made: "Die Änderung ist nicht gespeichert.",
   no_bundles: "Die Bundles lassen sich gerade nicht laden.",
+  stripe_refused: "Stripe nimmt das nicht an.",
 };
 
 /** An error in German, and in the words of the service where there is no German for it. */
@@ -47,6 +56,8 @@ const FIELDS: Record<string, string> = {
   email_taken: "email",
   invalid_name: "name",
   name_taken: "name",
+  invalid_vat_id: "vat_id",
+  vat_id_missing: "vat_id",
 };
 
 /** The field that an error is about, if it is about one. */

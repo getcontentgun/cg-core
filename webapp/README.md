@@ -4,7 +4,8 @@ The web app of ContentGun at `app.contentgun.de`, and the place where its tenant
 are, their addresses, domains and API keys, their bundles and modules, their plan and their billing
 address. The users of a tenant sign in there and find their templates, each with a picture and the
 prompt that makes it, the help, their team, their plan and their billing address. An admin manages
-all tenants, and the same works on the console.
+all tenants, and the same works on the console. The tenants pay through Stripe, which gets from here
+who pays how much, see [Payments](#payments).
 
 It is deliberately thin: one process, one SQLite file, and a user interface that the process serves
 itself. The other services do not ask it for anything. They read the tenants file, which the webapp
@@ -100,7 +101,7 @@ It gets everything from the routes under `/api/`, with the cookie of the session
 the user interface alone and change with it. After a change to one of them, `bin/types` writes their
 types into `frontend/src/api/schema.ts`.
 
-The domains of a tenant, the prices in the catalog and `remove` are on the console only.
+The domains of a tenant, the prices in the catalog, `payments` and `remove` are on the console only.
 
 ## The admin commands
 
@@ -121,20 +122,63 @@ ask. `--help` after a command shows its options.
 | `key <name>` | Gives a tenant a new API key in place of the one it has, and shows it this once |
 | `lock <name>`, `unlock <name>` | Keeps everybody of a tenant out, and lets them in again. Nothing is deleted |
 | `plan <name> <plan>` | Stores the plan and what was agreed: `--period`, `--price`, `--start`, `--free-months`, `--end`. What is not given stays as it was while the plan stays the same |
-| `billing <name>` | Shows the billing address, or changes the fields that are given, such as `--street` |
+| `billing <name>` | Shows the billing address, or changes the fields that are given, such as `--street`. The country is two letters, such as `DE` |
+| `checkout <name>` | Makes the link on which a tenant enters how it pays. The one before stops working |
+| `payments [<name>]` | Asks Stripe how the tenants pay, for the time after an outage or after the database was restored |
 | `plans [<plan>]` | Shows the catalog. `--month` and `--year` change a price in it, for new agreements only |
-| `remove <name>` | Deletes a tenant with all that is stored here, after it has asked for the name |
+| `remove <name>` | Deletes a tenant with all that is stored here, after it has asked for the name. What it pays ends at once |
 | `import <file>` | Fills the empty database from a tenants file; `--dry-run` only tries it |
 | `check` | Compares the tenants file with the database, and says whether the file can be written |
 | `export` | Writes the tenants file from the database and has it loaded; `--no-reload` only writes it |
 | `backup <file>` | Copies the database into one file, which replaces an older copy |
 
 What changes the tenants file shows the change and asks first; `--yes` skips the question. `plan`,
-`company`, `billing` and `plans` change nothing that another service knows, so they do not ask.
+`company`, `billing` and `plans` change nothing that another service knows, so they do not ask. For
+a tenant that pays, `plan` and `billing` change it at Stripe as well.
 
 `remove` is one step of several: `contentgun-assets` refuses it while the bucket holds a bundle of
 the tenant. `bin/tenant remove` in `cg-infra` runs it at the right time, and "Deleting a tenant" in
 `docs/server-setup.md` there has all steps.
+
+## Payments
+
+The tenants pay through Stripe, by direct debit or by card. The webapp leads the plan, the price, the
+end and the billing address, and hands them on. Stripe leads the payment method, the invoices, the
+tax and what is paid. What to set up there is in [The account at Stripe](docs/stripe.md). Without
+`STRIPE_SECRET_KEY` payments are off, and everything else works the same.
+
+1. A tenant needs a plan that costs something and a complete billing address, with the mail address
+   for the invoices. In another country of the EU it needs a VAT ID as well, because without one the
+   tax of that country would be due.
+2. `checkout`, or the button under "Plan", makes a link. It works once and for 24 hours.
+3. On that page of Stripe the customer enters an account or a card, and comes back to `/danke`, a
+   page that needs no sign-in.
+4. From then on Stripe charges every month or every year, and sends each invoice by mail. Free
+   months come first, for a year as well. Nobody pays for the time before the link was used.
+5. After every change, Stripe calls `POST /webhooks/stripe`. The webapp takes that as a hint, asks
+   Stripe for the state and stores it.
+
+| State on the console | What it means |
+|---|---|
+| `no payment method yet` | The customer has not used a link yet |
+| `first charge on <day>` | The payment method is there, and the free months last until that day |
+| `being charged` | Stripe collects the money. A direct debit takes some working days |
+| `paid until <day>` | This is the last day that is paid |
+| `payment failed` | Stripe tries it again on its own |
+| `problem with the invoice: …` | Stripe cannot write one, or not with the right tax. Mostly the billing address is wrong, and storing the right one settles it |
+| `subscription ended` | Nothing is charged any more. Another link begins anew |
+
+With one of the last three, everybody in `ADMIN_EMAILS` gets a mail. It locks nobody.
+
+A change for a tenant that pays goes to Stripe first and is stored after that. If Stripe refuses it
+or does not answer, it is not stored and has to be made again. What it does to the money:
+
+- **Another plan or price** counts from that day on. The next invoice has the difference.
+- **From months to years,** or the other way round, is charged at once, less what is left of the
+  time that is paid.
+- **An end** takes effect once that day is over, and gives no money back.
+- **Another billing address** counts from the next invoice on.
+- **The start and the free months** change nothing any more after the first charge.
 
 ## The tenants file
 
@@ -180,6 +224,9 @@ Settings come from the environment, and locally from `.env`.
 | `ADMIN_EMAILS` | required | Who signs in and manages every tenant, separated by commas |
 | `CONTACT_EMAIL` | required | Where customers write to for another plan or another user |
 | `HELP_VIDEO_URL` | | The address of the video on the help page. Without one the page has the steps only |
+| `PUBLIC_APP_URL` | | The address of the web app. Stripe sends customers back to it, and a mail about a payment leads there. Required with `STRIPE_SECRET_KEY`, and with a live one only as `https://` |
+| `STRIPE_SECRET_KEY` | | The key of the account at Stripe, or of a sandbox of it. Without one payments are off |
+| `STRIPE_WEBHOOK_SECRET` | | The signing secret of the address that Stripe calls. Without one it does not exist, and only `payments` asks Stripe |
 | `DATA_DIR` | `./data` | Where the database and the pictures of the templates lie, on a local disk; `/data` in the image |
 | `MAIL` | `smtp` | `console` writes a line to the log in place of every mail, with the code for the sign-in |
 | `MAIL_FROM` | | Sender of the mails, such as `ContentGun <login@contentgun.de>`. Required with `smtp` |

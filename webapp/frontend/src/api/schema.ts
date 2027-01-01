@@ -127,6 +127,12 @@ export interface NewKey {
   key: string | null;
 }
 
+export interface NewLink {
+  tenant: TenantView;
+  url: string;
+  expires_at: number;
+}
+
 export interface NewTenant {
   name: string;
   company: string;
@@ -139,6 +145,12 @@ export interface NewTenant {
 export interface NewUser {
   email: string;
   name: string;
+}
+
+export interface Payment {
+  state: "none" | "trial" | "charging" | "paid" | "failed" | "invoice_problem" | "ended";
+  day: string | null;
+  problem: string | null;
 }
 
 export interface Plan {
@@ -206,6 +218,7 @@ export interface TenantView {
   has_key: boolean;
   subscription: Subscription | null;
   billing: BillingAddress | null;
+  payment: Payment | null;
 }
 
 export interface User {
@@ -240,4 +253,5 @@ export interface Routes {
   "POST /api/tenants/{name}/users/remove": { path: { name: string }; body: FormerUser; answer: TenantView };
   "PUT /api/tenants/{name}/plan": { path: { name: string }; body: Agreement; answer: TenantView };
   "PUT /api/tenants/{name}/billing": { path: { name: string }; body: Billing; answer: TenantView };
+  "POST /api/tenants/{name}/checkout": { path: { name: string }; body: undefined; answer: NewLink };
 }

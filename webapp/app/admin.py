@@ -7,9 +7,10 @@ import sqlite3
 import sys
 import time
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 
-from app import previews, tenants
+from app import payments, previews, tenants
 from app.config import Settings, check, settings
 from app.errors import as_sentence
 from app.store import (
@@ -70,14 +71,24 @@ def _address(billing: BillingAddress) -> str:
     return ", ".join(part for part in [*parts, billing.vat_id, billing.email] if part)
 
 
-def _line(tenant: Tenant) -> str:
+def _payment(tenant: Tenant, config: Settings) -> str | None:
+    """How a tenant pays. None if there is nothing to say: Stripe is off, or the tenant has no
+    plan."""
+    payment = payments.payment_of(tenant, config, tenants.local_day(time.time()))
+    if payment is None or (tenant.subscription is None and payment.state == payments.NONE):
+        return None
+    return payments.sentence_of(payment)
+
+
+def _line(tenant: Tenant, config: Settings) -> str:
     parts = [
         tenant.company or "no company",
         "no plan" if tenant.subscription is None else _price(tenant.subscription),
+        _payment(tenant, config),
         f"owner {tenant.users[0].email}" if tenant.users else "no user",
         tenants.status_of(tenant),
     ]
-    return f"{tenant.name}: {'; '.join(parts)}"
+    return f"{tenant.name}: {'; '.join(part for part in parts if part)}"
 
 
 def _agrees(question: str) -> bool:
@@ -130,7 +141,7 @@ def _note_the_lock(name: str, store: Store) -> None:
 def overview(arguments: argparse.Namespace, config: Settings, store: Store) -> None:
     listed = store.tenants()
     for tenant in listed:
-        print(_line(tenant))
+        print(_line(tenant, config))
     if not listed:
         print("There are no tenants yet. `import` takes over those of a tenants file.")
 
@@ -140,6 +151,7 @@ def show(arguments: argparse.Namespace, config: Settings, store: Store) -> None:
     subscription, billing = tenant.subscription, tenant.billing
     modules = [module for module in MODULES if module in tenant.modules]
     bundles = [f"{brand.bundle} {brand.title}".strip() for brand in tenant.brands]
+    payment = _payment(tenant, config)
     keys = str(len(tenant.api_keys) or "none")
     if tenant.api_keys and not tenant.api:
         keys = f"{keys}, of no use while the API is off"
@@ -148,6 +160,7 @@ def show(arguments: argparse.Namespace, config: Settings, store: Store) -> None:
         ("Company", tenant.company or "none"),
         ("Added", tenants.local_day(tenant.created_at)),
         ("Plan", "none" if subscription is None else _agreement(subscription)),
+        *([] if payment is None else [("Payment", payment)]),
         ("Modules", ", ".join(modules) or "none"),
         ("Bundles", ", ".join(bundles) or "every one, the built-in demo included"),
         ("Default template", tenant.default_template or "the one of contentgun-assets"),
@@ -217,7 +230,7 @@ def _agreed(
 
 def company(arguments: argparse.Namespace, config: Settings, store: Store) -> None:
     store.rename_company(arguments.tenant, arguments.company.strip())
-    print(_line(store.tenant(arguments.tenant)))
+    print(_line(store.tenant(arguments.tenant), config))
 
 
 def restrict(arguments: argparse.Namespace, config: Settings, store: Store) -> None:
@@ -331,9 +344,11 @@ def unlock(arguments: argparse.Namespace, config: Settings, store: Store) -> Non
 
 def plan(arguments: argparse.Namespace, config: Settings, store: Store) -> None:
     tenant, chosen = store.tenant(arguments.tenant), store.plan(arguments.plan)
-    subscription = _agreed(arguments, chosen, tenant.subscription, int(time.time()))
-    store.subscribe(tenant.name, subscription)
+    now = int(time.time())
+    subscription = _agreed(arguments, chosen, tenant.subscription, now)
+    payments.subscribe(tenant.name, subscription, store, config, now=now)
     print(f"The plan of {tenant.name} is {_agreement(subscription)}.")
+    _print_payment(tenant.name, config, store)
     for module in MODULES:
         if (module in tenant.modules) != (module in chosen.modules):
             wanted, other = ("on", "off") if module in chosen.modules else ("off", "on")
@@ -343,6 +358,30 @@ def plan(arguments: argparse.Namespace, config: Settings, store: Store) -> None:
             )
 
 
+def _print_payment(name: str, config: Settings, store: Store) -> None:
+    payment = _payment(store.tenant(name), config)
+    if payment is not None:
+        print(f"Payment of {name}: {payment}.")
+
+
+def checkout(arguments: argparse.Namespace, config: Settings, store: Store) -> None:
+    tenant = store.tenant(arguments.tenant)
+    link = payments.checkout(tenant.name, store, config, now=int(time.time()))
+    until = datetime.fromtimestamp(link.expires_at, tenants.LOCAL_ZONE)
+    print(f"{tenant.name} pays for {_agreement(tenant.subscription)}.")
+    print(f"The invoices go to {_address(tenant.billing)}.")
+    print(f"The link works once and until {until:%Y-%m-%d %H:%M}:\n\n    {link.url}\n")
+
+
+def ask(arguments: argparse.Namespace, config: Settings, store: Store) -> None:
+    named = arguments.tenant is not None
+    listed = [store.tenant(arguments.tenant)] if named else store.tenants()
+    for tenant in listed:
+        if named or tenant.subscription is not None:
+            _, payment = payments.read(tenant.name, store, config, now=int(time.time()))
+            print(f"{tenant.name}: {payments.sentence_of(payment)}")
+
+
 def billing(arguments: argparse.Namespace, config: Settings, store: Store) -> None:
     tenant = store.tenant(arguments.tenant)
     given = {field: getattr(arguments, field) for field in tenants.BILLING_FIELDS}
@@ -350,7 +389,7 @@ def billing(arguments: argparse.Namespace, config: Settings, store: Store) -> No
     address = tenant.billing
     if changes:
         address = tenants.billing_address(address, changes, now=int(time.time()), by=CONSOLE)
-        store.bill(tenant.name, address)
+        payments.bill(tenant.name, address, store, config)
     if address is None:
         print(f"{tenant.name} has no billing address yet.")
         return
@@ -389,9 +428,14 @@ def remove(arguments: argparse.Namespace, config: Settings, store: Store) -> Non
     if not arguments.yes:
         print(f"This deletes {tenant.name} from {config.tenants_file}:\n\n{preview.tables}\n")
         print("It also deletes the plan, the names and the billing address of the tenant.")
+        if config.stripe_secret_key:
+            print("What it pays through Stripe ends at once. Its invoices stay at Stripe.")
         print(f"Type {tenant.name} to delete it: ", end="", flush=True)
         if sys.stdin.readline().strip() != tenant.name:
             raise RuntimeError("That is not its name, so nothing was deleted.")
+    # Before the tenant goes: nobody would notice that Stripe still charges somebody who has gone.
+    if payments.end(tenant.name, store, config):
+        print(f"{tenant.name} pays nothing more.")
     tenants.make(change, store, config)
     previews.forget(tenant.name, config)
     print(f"Deleted {tenant.name}.")
@@ -402,7 +446,7 @@ def take_over(arguments: argparse.Namespace, config: Settings, store: Store) -> 
     file = TenantsFile(store, config)
     taken = file.take_over(arguments.file, int(time.time()), dry_run=arguments.dry_run)
     for tenant in taken:
-        print(_line(tenant))
+        print(_line(tenant, config))
     if arguments.dry_run:
         print(f"{_count(len(taken), 'tenant')} can be imported as the file has them.")
     else:
@@ -546,6 +590,24 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("plan")
     command.add_argument("--end", metavar="<day>", help="the last day; an empty one takes it away")
     command.set_defaults(run=plan)
+
+    command = commands.add_parser(
+        "checkout", help="make the link on which a tenant enters how to pay"
+    )
+    command.description = (
+        "Stripe then charges what `plan` says and sends the invoices to what `billing` says, so "
+        "both have to be there. Another link ends the one before."
+    )
+    command.add_argument("tenant")
+    command.set_defaults(run=checkout)
+
+    command = commands.add_parser("payments", help="ask Stripe how the tenants pay")
+    command.description = (
+        "Stripe tells every change on its own. This is for the time after an outage, or after the "
+        "database was restored, and for a service that Stripe does not reach."
+    )
+    command.add_argument("tenant", nargs="?")
+    command.set_defaults(run=ask)
 
     command = commands.add_parser("billing", help="show or change the billing address of a tenant")
     command.description = "Changes the fields that are given. An empty one clears the field."

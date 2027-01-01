@@ -14,6 +14,9 @@ for name in (
     "TENANTS_FILE",
     "DATA_DIR",
     "HELP_VIDEO_URL",
+    "PUBLIC_APP_URL",
+    "STRIPE_SECRET_KEY",
+    "STRIPE_WEBHOOK_SECRET",
     "MAIL_FROM",
     "SMTP_HOST",
     "SMTP_PORT",
@@ -39,6 +42,7 @@ import pytest  # noqa: E402
 from asgi_lifespan import LifespanManager  # noqa: E402
 
 from app import assets as assets_module  # noqa: E402
+from app import stripe as stripe_module  # noqa: E402
 from app import tenants_file  # noqa: E402
 from app.config import Settings  # noqa: E402
 from app.login import Login  # noqa: E402
@@ -55,6 +59,7 @@ from app.store import (  # noqa: E402
     User,
     open_store,
 )
+from tests import fake_stripe  # noqa: E402
 
 NOW = 1_798_100_000
 SITE = "https://app.contentgun.example"
@@ -98,7 +103,16 @@ ACME = tenant_of(
     domains=("acme.example", "events.acme.example"),
     subscription=Subscription("corporate", MONTH, 9900, "2027-01-01", 2, None),
     billing=BillingAddress(
-        "Acme GmbH", "", "Main Street 1", "12345", "Town", "", "", "ap@acme.example", NOW, "console"
+        "Acme GmbH",
+        "",
+        "Main Street 1",
+        "12345",
+        "Town",
+        "DE",
+        "",
+        "ap@acme.example",
+        NOW,
+        "console",
     ),
 )
 STUDIO = tenant_of("studio", api=False, publish=True, brands=(), default_template=None)
@@ -319,6 +333,19 @@ def assets(config, monkeypatch):
 
     for name in ("new_client", "new_async_client"):
         monkeypatch.setattr(assets_module, name, answering(getattr(assets_module, name)))
+    return service
+
+
+@pytest.fixture
+def stripe(config, monkeypatch):
+    """A Stripe that answers, and the settings that turn the payments on."""
+    service, make = fake_stripe.FakeStripe(NOW), stripe_module.new_client
+    monkeypatch.setattr(
+        stripe_module, "new_client", lambda config: make(config, httpx.MockTransport(service))
+    )
+    config.public_app_url = SITE
+    config.stripe_secret_key = fake_stripe.KEY
+    config.stripe_webhook_secret = fake_stripe.SECRET
     return service
 
 

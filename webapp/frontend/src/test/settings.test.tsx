@@ -69,7 +69,7 @@ it("saves the own billing address, and still has it after another page", async (
     street: "Beispielweg 12",
     zip: "12345",
     city: "Musterstadt",
-    country: "Deutschland",
+    country: "DE",
     vat_id: "",
     email: "rechnung@acme.example",
   };

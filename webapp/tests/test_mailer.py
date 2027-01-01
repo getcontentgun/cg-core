@@ -7,7 +7,8 @@ import pytest
 
 from app.login import Login
 from app.mailer import Mailer
-from tests.conftest import ADMIN, settings_for, text_of, visible
+from app.payments import Payment
+from tests.conftest import ACME, ADMIN, SITE, html_of, settings_for, text_of, visible
 
 SMTP = {
     "mail": "smtp",
@@ -16,6 +17,7 @@ SMTP = {
 }
 NOON = datetime(2026, 7, 1, 12, 30, tzinfo=UTC).timestamp()
 LOGIN = Login("id", ADMIN, "ABCD", NOON, code="123456")
+FAILED = Payment("failed", None, None)
 
 
 class MailServer:
@@ -123,4 +125,48 @@ def test_mail_console_writes_the_code_to_the_log(tmp_path, server, caplog):
     assert caplog.messages == [
         "MAIL=console, so no mail goes out. The code for the sign-in ABCD is 123456."
     ]
+    assert server.steps == []
+
+
+@pytest.mark.parametrize(
+    ("payment", "subject", "sentence"),
+    [
+        (FAILED, "Zahlung gescheitert: Acme GmbH", "eine Zahlung von Acme GmbH ist gescheitert."),
+        (
+            Payment("ended", None, None),
+            "Abo beendet: Acme GmbH",
+            "das Abo von Acme GmbH bei Stripe ist beendet.",
+        ),
+        (
+            Payment("invoice_problem", None, "No such <place>."),
+            "Problem mit der Rechnung: Acme GmbH",
+            "No such <place>.",
+        ),
+    ],
+)
+def test_every_admin_hears_about_a_payment(tmp_path, server, payment, subject, sentence):
+    admins = [ADMIN, "other@contentgun.example"]
+    config = settings_for(tmp_path, **SMTP, admin_emails=", ".join(admins), public_app_url=SITE)
+    Mailer(config).send_payment(ACME, payment)
+    assert [message["To"] for message in server.messages] == admins
+    message, page = server.messages[0], f"{SITE}/customers/acme/plan"
+    assert message["Subject"] == subject
+    assert sentence in text_of(message)
+    assert f'href="{page}"' in html_of(message)
+    shown = f"{visible(message)} {page}"
+    for line in text_of(message).splitlines():
+        assert line.strip().rstrip(":") in shown
+
+
+def test_a_mail_about_a_payment_that_fails_is_logged_without_the_address(tmp_path, server, caplog):
+    server.error = smtplib.SMTPRecipientsRefused({ADMIN: (550, b"no such user")})
+    Mailer(settings_for(tmp_path, **SMTP, public_app_url=SITE)).send_payment(ACME, FAILED)
+    assert caplog.messages == [
+        "Could not send a mail about the payment of acme: SMTPRecipientsRefused"
+    ]
+
+
+def test_mail_console_writes_the_payment_to_the_log(tmp_path, server, caplog):
+    Mailer(settings_for(tmp_path, public_app_url=SITE)).send_payment(ACME, FAILED)
+    assert caplog.messages == ["MAIL=console, so no mail goes out. The payment of acme is failed."]
     assert server.steps == []

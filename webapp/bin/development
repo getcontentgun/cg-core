@@ -128,6 +128,8 @@ print(settings.data_dir)
 print(settings.assets_base_url)
 print(", ".join(settings.admins))
 print(settings.smtp_host.strip() if settings.mail == "smtp" else "none goes out, MAIL=console")
+mode = "live, with real money" if settings.stripe_is_live else "a sandbox"
+print(mode if settings.stripe_secret_key else "off, without STRIPE_SECRET_KEY")
 PY
 )"; then
     exit 1
@@ -138,6 +140,7 @@ report "data" "$(sed -n '3p' <<<"${state}")"
 report "assets" "$(sed -n '4p' <<<"${state}")"
 report "admins" "$(sed -n '5p' <<<"${state}")"
 report "mail" "$(sed -n '6p' <<<"${state}")"
+report "stripe" "$(sed -n '7p' <<<"${state}")"
 
 check_port "${port}" "PORT=8061"
 check_port "${frontend_port}" "FRONTEND_PORT=5174"

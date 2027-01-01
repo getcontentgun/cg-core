@@ -1,3 +1,4 @@
+import re
 from email.utils import parseaddr
 from pathlib import Path
 from typing import Literal
@@ -10,6 +11,8 @@ from app.rules import is_address, normalize
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 MIN_INTERNAL_KEY_LENGTH = 32
+# A secret key or a restricted one. The publishable pk_ cannot do what the webapp needs.
+STRIPE_KEY = re.compile(r"(sk|rk)_(test|live)_\S+")
 
 
 class Settings(BaseSettings):
@@ -22,6 +25,9 @@ class Settings(BaseSettings):
     admin_emails: str = ""
     contact_email: str = ""
     help_video_url: str = ""
+    public_app_url: str = ""
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
     mail: Literal["smtp", "console"] = "smtp"
     mail_from: str = ""
     smtp_host: str = ""
@@ -45,12 +51,18 @@ class Settings(BaseSettings):
     def ignore_case(cls, value: object) -> object:
         return value.strip().lower() if isinstance(value, str) else value
 
-    @field_validator("assets_base_url")
+    @field_validator("assets_base_url", "public_app_url")
     @classmethod
     def without_slash(cls, value: str) -> str:
         return value.strip().rstrip("/")
 
-    @field_validator("internal_key", "contact_email", "help_video_url")
+    @field_validator(
+        "internal_key",
+        "contact_email",
+        "help_video_url",
+        "stripe_secret_key",
+        "stripe_webhook_secret",
+    )
     @classmethod
     def without_spaces(cls, value: str) -> str:
         return value.strip()
@@ -68,6 +80,11 @@ class Settings(BaseSettings):
         """The addresses that manage every tenant."""
         listed = (normalize(address) for address in self.admin_emails.split(","))
         return tuple(dict.fromkeys(address for address in listed if address))
+
+    @property
+    def stripe_is_live(self) -> bool:
+        """Whether the key moves real money, and not that of a sandbox."""
+        return "_live_" in self.stripe_secret_key
 
 
 def _check_address(name: str, value: str, example: str) -> None:
@@ -95,6 +112,26 @@ def _check_mail(config: Settings) -> None:
         raise RuntimeError(
             "MAIL_FROM must be a sender address, such as 'ContentGun <login@contentgun.de>'."
         )
+
+
+def _check_stripe(config: Settings) -> None:
+    if not config.stripe_secret_key:
+        if config.stripe_webhook_secret:
+            raise RuntimeError("STRIPE_WEBHOOK_SECRET needs a STRIPE_SECRET_KEY next to it.")
+        return
+    if not STRIPE_KEY.fullmatch(config.stripe_secret_key):
+        raise RuntimeError(
+            "STRIPE_SECRET_KEY must be a secret key of Stripe, which starts with sk_, or a "
+            "restricted one, which starts with rk_."
+        )
+    if config.stripe_webhook_secret and not config.stripe_webhook_secret.startswith("whsec_"):
+        raise RuntimeError(
+            "STRIPE_WEBHOOK_SECRET must be the signing secret of the endpoint, which starts with "
+            "whsec_."
+        )
+    _check_address("PUBLIC_APP_URL", config.public_app_url, "https://app.contentgun.example")
+    if config.stripe_is_live and not config.public_app_url.startswith("https://"):
+        raise RuntimeError("PUBLIC_APP_URL must start with https:// with a live key of Stripe.")
 
 
 def check(config: Settings) -> None:
@@ -125,6 +162,7 @@ def check(config: Settings) -> None:
             config.help_video_url,
             "https://app.contentgun.example/media/setup.mp4",
         )
+    _check_stripe(config)
     _check_mail(config)
 
 

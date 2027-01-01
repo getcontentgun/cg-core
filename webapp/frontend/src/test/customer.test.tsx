@@ -326,26 +326,53 @@ it("saves the billing address", async () => {
     street: "Beispielweg 12",
     zip: "12345",
     city: "Musterstadt",
-    country: "Deutschland",
-    vat_id: "",
+    country: "AT",
+    vat_id: "ATU12345678",
     email: "rechnung@acme.example",
   };
   const answers = [
     refused(400, "invalid_email"),
+    refused(409, "vat_id_missing"),
     { ...ACME, billing: { ...address, changed_at: 0, changed_by: "admin@contentgun.example" } },
   ];
   const { user, sent } = await at("billing", ACME, {
     "PUT /api/tenants/acme/billing": () => answers.shift(),
   });
   expect(screen.getByLabelText("Firma")).toHaveValue("Acme GmbH");
+  expect(screen.getByRole("option", { name: "Deutschland", selected: true })).toBeVisible();
+  await user.selectOptions(screen.getByLabelText("Land"), "Österreich");
   await user.type(screen.getByLabelText("Straße und Hausnummer"), "Beispielweg 12");
   await user.type(screen.getByLabelText("PLZ"), "12345");
   await user.type(screen.getByLabelText("Ort"), "Musterstadt");
   await user.type(screen.getByLabelText("E-Mail für Rechnungen"), "rechnung@acme.example{Enter}");
   expect(await screen.findByText("Das ist keine gültige E-Mail-Adresse.")).toBeVisible();
+  expect(screen.getByLabelText("E-Mail für Rechnungen")).toBeInvalid();
   await user.click(button("Speichern"));
+  expect(await screen.findByText(/geht es nicht ohne USt-IdNr\./)).toBeVisible();
+  const vatId = screen.getByLabelText("USt-IdNr. (optional)");
+  expect(vatId).toHaveFocus();
+  await user.type(vatId, "ATU12345678{Enter}");
   expect(await screen.findByText("Gespeichert")).toBeVisible();
-  expect(sent[1]?.body).toEqual(address);
+  expect(sent[2]?.body).toEqual(address);
   await user.type(screen.getByLabelText("Ort"), "!");
   expect(screen.queryByText("Gespeichert")).not.toBeInTheDocument();
+});
+
+it("has somebody choose a country in place of one that it does not know", async () => {
+  const billing = {
+    company: "Acme GmbH",
+    addition: "",
+    street: "Beispielweg 12",
+    zip: "12345",
+    city: "Musterstadt",
+    country: "Atlantis",
+    vat_id: "",
+    email: "rechnung@acme.example",
+    changed_at: 0,
+    changed_by: "console",
+  };
+  const { user, sent } = await at("billing", { ...ACME, billing });
+  expect(screen.getByLabelText("Land")).toHaveValue("");
+  await user.click(button("Speichern"));
+  expect(sent).toEqual([]);
 });

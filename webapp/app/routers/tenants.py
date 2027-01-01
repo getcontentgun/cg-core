@@ -8,9 +8,10 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from app import assets, tenants
+from app import assets, payments, tenants
 from app.access import Admin, Config, Now, OpenStore, never_stored, own_pages_only
 from app.errors import Refusal
+from app.payments import Payment
 from app.rules import MAX_ADDRESS_LENGTH, mask
 from app.store import API, BillingAddress, Change, Subscription, Tenant, User
 
@@ -31,7 +32,8 @@ class Input(BaseModel):
 
 
 class TenantView(BaseModel):
-    """A tenant as the user interface shows it. The hashes of its keys stay here."""
+    """A tenant as the user interface shows it. The hashes of its keys stay here. Without Stripe
+    there is no payment to show."""
 
     name: str
     company: str
@@ -44,6 +46,7 @@ class TenantView(BaseModel):
     has_key: bool
     subscription: Subscription | None
     billing: BillingAddress | None
+    payment: Payment | None
 
 
 class Agreement(Input):
@@ -118,22 +121,6 @@ class NewKey(BaseModel):
     key: str | None
 
 
-def view_of(tenant: Tenant) -> TenantView:
-    return TenantView(
-        name=tenant.name,
-        company=tenant.company,
-        status=tenants.status_of(tenant),
-        modules=sorted(tenant.modules),
-        bundles=[brand.bundle for brand in tenant.brands],
-        default_template=tenant.default_template,
-        users=list(tenant.users),
-        domains=list(tenant.domains),
-        has_key=bool(tenant.api_keys),
-        subscription=tenant.subscription,
-        billing=tenant.billing,
-    )
-
-
 class _Context:
     """What a route needs to change a tenant: the database, the settings and who has signed in."""
 
@@ -157,7 +144,23 @@ class _Context:
     def changed(self, name: str) -> TenantView:
         """The tenant after a change, which gets a line in the log."""
         logger.info("%s tenant=%s by %s", self._route, name, mask(self.admin))
-        return view_of(self.store.tenant(name))
+        return self.view_of(self.store.tenant(name))
+
+    def view_of(self, tenant: Tenant) -> TenantView:
+        return TenantView(
+            name=tenant.name,
+            company=tenant.company,
+            status=tenants.status_of(tenant),
+            modules=sorted(tenant.modules),
+            bundles=[brand.bundle for brand in tenant.brands],
+            default_template=tenant.default_template,
+            users=list(tenant.users),
+            domains=list(tenant.domains),
+            has_key=bool(tenant.api_keys),
+            subscription=tenant.subscription,
+            billing=tenant.billing,
+            payment=payments.payment_of(tenant, self.config, tenants.local_day(self.now)),
+        )
 
     def agreed(self, body: Agreement, before: Subscription | None = None) -> Subscription:
         return tenants.agreed(
@@ -177,7 +180,7 @@ Context = Annotated[_Context, Depends()]
 
 @router.get("")
 def list_tenants(context: Context) -> list[TenantView]:
-    return [view_of(tenant) for tenant in context.store.tenants()]
+    return [context.view_of(tenant) for tenant in context.store.tenants()]
 
 
 @router.post("")
@@ -198,7 +201,7 @@ def add_tenant(body: NewTenant, context: Context) -> NewKey:
 
 @router.get("/{name}")
 def show_tenant(name: str, context: Context) -> TenantView:
-    return view_of(context.store.tenant(name))
+    return context.view_of(context.store.tenant(name))
 
 
 @router.put("/{name}/company")
@@ -256,8 +259,8 @@ def remove_user(name: str, body: FormerUser, context: Context) -> TenantView:
 
 @router.put("/{name}/plan")
 def subscribe(name: str, body: Agreement, context: Context) -> TenantView:
-    before = context.store.tenant(name).subscription
-    context.store.subscribe(name, context.agreed(body, before))
+    agreed = context.agreed(body, context.store.tenant(name).subscription)
+    payments.subscribe(name, agreed, context.store, context.config, now=context.now)
     return context.changed(name)
 
 
@@ -265,5 +268,5 @@ def subscribe(name: str, body: Agreement, context: Context) -> TenantView:
 def bill(name: str, body: Billing, context: Context) -> TenantView:
     before = context.store.tenant(name).billing
     address = tenants.billing_address(before, body.model_dump(), now=context.now, by=context.admin)
-    context.store.bill(name, address)
+    payments.bill(name, address, context.store, context.config)
     return context.changed(name)

@@ -5,11 +5,12 @@
 `contentgun-webapp` is the web app of ContentGun, for customers and for its admin, and the leading
 source for the tenants. It runs as the container `webapp` next to `assets`, `mcp`, `publish` and
 `transcribe` on the server described in `cg-infra`. `README.md` has the commands, the settings, what
-customers see and how a change of a tenant works.
+customers see, how the tenants pay and how a change of a tenant works. `docs/stripe.md` shows how to
+set up the account at Stripe.
 
 It is built like `publish/`, and thin on purpose. One process, one SQLite file with the stdlib
-`sqlite3`, no ORM, no queue. What `publish` has solved is taken from there. Everything works on the
-console first; the user interface calls the same functions.
+`sqlite3`, no ORM, no queue, no SDK of Stripe. What `publish` has solved is taken from there.
+Everything works on the console first; the user interface calls the same functions.
 
 ## Layout
 
@@ -20,12 +21,15 @@ console first; the user interface calls the same functions.
 | `app/store.py` | The schema, its migrations, the catalog of plans and every query |
 | `app/tenants.py` | What can be done with a tenant: each function checks its input and returns a `Change`, `preview()` shows it, `make()` carries it out |
 | `app/tenants_file.py` | The transition: everything that knows the tenants file, see below |
+| `app/payments.py` | How the tenants pay: the link, what a change means at Stripe, and the state. Nothing else decides about money |
+| `app/stripe.py` | The API of Stripe: a request, what Stripe says about one that it refuses, and the signature of its messages |
 | `app/rules.py` | What a name, an address and a domain look like, copied from `assets` and `mcp` |
+| `app/countries.py` | The countries of a billing address, and those of the EU |
 | `app/admin.py` | The admin commands |
-| `app/login.py`, `app/mailer.py` | The sign-ins that have begun, and the mail with the code. Taken from `mcp/`, with the same limits |
+| `app/login.py`, `app/mailer.py` | The sign-ins that have begun, and the mail with the code. Taken from `mcp/`, with the same limits. The mailer also has the mail to the admins about a payment |
 | `app/mails.py`, `app/mail_templates/` | Puts a mail together, as text and as HTML. The frame is the same file in `mcp` and `publish` |
 | `app/access.py` | The session behind the cookie, what an address may do, and what the routes under `/api/` depend on: `Admin`, `Member` or `Owner` |
-| `app/routers/` | The routes: `/health`, the sign-in with the own name, the account of an owner, the templates with their pictures, the plans and the tenants |
+| `app/routers/` | The routes: `/health`, the sign-in with the own name, the account of an owner, the templates with their pictures, the plans, the tenants, and the payments with the address that Stripe calls |
 | `app/assets.py` | What the webapp asks `contentgun-assets` for, and `Catalogs`, which keeps the templates of a tenant for a moment |
 | `app/previews.py` | The pictures of the templates: drawn one after the other, kept below `DATA_DIR` |
 | `app/preview_requests.py` | The render requests for these pictures, made from the samples of the templates, and the stripes in place of a photo |
@@ -74,6 +78,16 @@ So keep what the file looks like, and that there is one at all, out of every oth
 - **An API key is shown once and only after the change is stored.** The database has its hash. Never log a key, a hash or an address in full; `mask()` in `app/rules.py` is for the last. No address goes into a path either, because paths end up in logs: a user is removed with `POST …/users/remove`.
 - **A session says who somebody is, not what they may do.** `person_of()` is asked again at every request, so nobody keeps an access that was taken away. A route under `/api/` depends on `Admin`, `Member` or `Owner`, or on something that has one of them, such as `Context`; `test_every_route_but_the_login_needs_a_session` goes through all of them, and the tests after it with everybody who may not. No route for customers takes the name of a tenant: it comes from the session.
 - **A session goes with the access.** `make()` deletes those of everybody who may not sign in after the change, and the start those of former admins. Without that, an address that is entered again would find its old session open.
+- **Whatever Stripe has to know goes through `app/payments.py`.** `subscribe()`, `bill()` and `end()` tell Stripe first and the database last, so a change that Stripe refuses is none. Called past them, `store.subscribe()` and `store.bill()` leave a tenant paying the old price to the old address.
+- **`active` does not mean paid.** That is what Stripe calls a subscription while a direct debit is on its way, for days. So `paid_until` comes from the last invoice that is paid.
+- **A message of Stripe is a hint.** Messages come twice and in any order. So the route takes only the customer out of one, and `read()` asks Stripe, one at a time behind `payments.lock`. The signature is for the bytes as they came: a coroutine as a dependency reads them, and the route stays a plain `def`.
+- **A trial ends at noon in UTC.** Stripe repeats the day of the month in UTC. The midnight that begins March 1 in Germany is February 28 there, and every charge after the first would come on another day.
+- **A year after a month is only charged at once with `billing_cycle_anchor`,** and that is `{"type": "now"}`. Without it, Stripe waits until the month is over. During a trial it refuses it.
+- **Stripe switches the tax off when it does not know an address any more, and says nothing.** The subscription then has `automatic_tax.enabled` as false, and its invoices go out without tax. `_said()` takes that for an `invoice_problem`, and `bill()` switches it on again.
+- **A sandbox and the live account know nothing of each other.** `stripe_customers.live` says where a row comes from, and `_known()` passes over one of the other. Ask for `tenant.stripe` nowhere else.
+- **Stripe can have a customer that the database has lost,** to a restore. `metadata.tenant` finds it, or the tenant would pay twice. That search knows a new customer only after some minutes, so the row is stored before the link is made.
+- **No number of a customer and no address of a request to Stripe goes into the log.** `app/stripe.py` raises the logger of httpx to WARNING. What Stripe says about a key has the beginning and the end of it, and `_checked()` takes them out.
+- **The countries exist twice,** in `app/countries.py` and with their German names in `frontend/src/lib/countries.ts`. A test compares them.
 - **Nothing may tell whether an address can sign in,** not the answer and not how long it takes. So the mail goes out after the answer, and a sign-in without a code behaves like any other with a wrong one.
 - **A request that changes something has to come from the own pages.** `own_pages_only()` compares `Origin` with `Host`, so Caddy and Vite have to hand on the `Host` that the browser has sent.
 - **A route that has a tenant changed is no coroutine.** It takes seconds while `contentgun-assets` loads. FastAPI runs a plain `def` in a thread, and each request opens a connection to the database of its own. The routes of the templates and their pictures are coroutines, because a page with twenty pictures would take up twenty threads. So they never call the database or the disk themselves: a dependency reads the tenant, and `Previews` goes through `asyncio.to_thread`.
@@ -90,7 +104,7 @@ So keep what the file looks like, and that there is one at all, out of every oth
 - **A released migration is never edited,** the prices in the first one included. A change is a new entry in `MIGRATIONS`; `PRAGMA user_version` counts them.
 - **`bin/backup` in `cg-infra` reads the copy itself.** It counts `tenants` and `users`. If a migration renames one of them, that script has to change first.
 - **`app/rules.py` and `app/preview_requests.py` stay free of other imports.** `test_webapp_rules.py` and `test_webapp_previews.py` in `assets/tests` load them by their path, because both packages are called `app`.
-- **The tests pin their environment and have no network.** `tests/conftest.py` sets the variables before the app is imported and blocks both transports of httpx, the synchronous one of the reload included. The fixture `assets` answers in place of `contentgun-assets` and keeps what the file said at every reload and which cards it was to draw. The user interface is tested without the service: a request that `open()` has no answer for fails.
+- **The tests pin their environment and have no network.** `tests/conftest.py` sets the variables before the app is imported and blocks both transports of httpx, the synchronous one of the reload included. The fixture `assets` answers in place of `contentgun-assets` and keeps what the file said at every reload and which cards it was to draw. The fixture `stripe` does the same for Stripe and switches the payments on. `tests/fake_stripe.py` behaves as a sandbox did on 2027-01-01, which is not always what the reference says, so try out there what it has to learn. The user interface is tested without the service: a request that `open()` has no answer for fails.
 
 ## Conventions
 

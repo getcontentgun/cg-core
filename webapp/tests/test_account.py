@@ -11,7 +11,7 @@ BILLING = {
     "street": "Main Street 2",
     "zip": "12345",
     "city": "Town",
-    "country": "",
+    "country": "DE",
     "vat_id": "DE123",
     "email": "AP@acme.example",
 }
@@ -58,6 +58,7 @@ async def test_an_owner_changes_the_billing_address(config, filled, assets, outb
     ("change", "code"),
     [
         ({"email": "accounting"}, "invalid_email"),
+        ({"country": "Germany"}, "invalid_country"),
         ({"company": "a" * 201}, None),
         ({"to": ""}, None),
     ],

@@ -25,7 +25,7 @@ const STATES: Record<State, (payment: PaymentView) => string> = {
 const NOTES: Partial<Record<State, ReactNode>> = {
   none: "Über den Link gibt der Kunde Lastschrift oder Karte an. Danach bucht Stripe von selbst ab und schickt ihm die Rechnungen.",
   charging: "Eine Lastschrift ist einige Werktage unterwegs.",
-  failed: "Stripe versucht es von selbst noch einmal. Gesperrt ist nichts.",
+  failed: "Stripe versucht es meistens von selbst noch einmal. Gesperrt ist nichts.",
   invoice_problem: (
     <>
       Meistens liegt es an der <Link to="../billing">Rechnungsadresse</Link>. Speichere sie noch

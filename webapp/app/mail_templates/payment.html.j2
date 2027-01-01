@@ -5,7 +5,7 @@
 <p>Hallo,</p>
 
 {% if state == "failed" %}
-<p>eine Zahlung von {{ company }} ist gescheitert. Stripe versucht es von selbst noch einmal.</p>
+<p>eine Zahlung von {{ company }} ist gescheitert. Stripe versucht es meistens von selbst noch einmal.</p>
 
 <p>Gesperrt ist nichts. Ob du {{ company }} sperrst, entscheidest du.</p>
 {% elif state == "ended" %}

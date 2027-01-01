@@ -17,12 +17,13 @@ The top of the Dashboard shows whether the sandbox or the live account is open.
 
 | Page | What to set |
 |---|---|
-| [Tax](https://dashboard.stripe.com/settings/tax) | The address of the company that runs ContentGun |
+| [Payment methods](https://dashboard.stripe.com/settings/payment_methods) | **SEPA Direct Debit** and **Cards** on, everything else off. A customer chooses from what is on here. In the live account, Stripe checks somebody's identity once more before it allows direct debits, so begin with this page |
+| [Tax](https://dashboard.stripe.com/settings/tax) | The address of the company that runs ContentGun. Stripe also wants a preset tax code, and to know whether prices include tax. What is chosen there makes no difference, because the webapp says both for its own prices |
 | [Tax registrations](https://dashboard.stripe.com/tax/locations) | Germany, collecting at once. Without a registration the tax on every invoice is 0, and Stripe reports no error |
-| [Payment methods](https://dashboard.stripe.com/settings/payment_methods) | **SEPA Direct Debit** and **Cards** on, everything else off. A customer chooses from what is on here |
-| [Subscriptions and emails](https://dashboard.stripe.com/settings/billing/automatic) | **Send finalized invoices to customers** on. For a payment that has failed every time: **Leave the subscription past-due** |
+| [Retries](https://dashboard.stripe.com/revenue_recovery/retries) | Under **Subscription status**, for **If all retries for a payment fail**: **Leave the subscription past-due**. Under **Local payment methods**, the retries for **SEPA Direct Debit** on. Without them Stripe tries a direct debit only once |
 | [Mails about failed payments](https://dashboard.stripe.com/revenue_recovery/emails) | **Send emails when card payments fail** on, with a link to a page of Stripe, on which the customer enters another payment method |
-| [Invoices](https://dashboard.stripe.com/settings/billing/invoice) | Numbers **sequentially across your account**, and the address and the VAT ID of the company on every invoice |
+| [Subscriptions and emails](https://dashboard.stripe.com/settings/billing/automatic) | **Send finalized invoices to customers** on |
+| [Invoices](https://dashboard.stripe.com/settings/billing/invoices/general) | Numbers **sequentially across your account**, and the address of the company. Under **Invoice tax information** its VAT ID, and there **Add to defaults**, which puts it on every invoice |
 
 ## 2. The key
 
@@ -116,6 +117,9 @@ test included. There is nothing to clean up.
   payment method. Stripe's docs name cards only for these mails. So after a direct debit that failed,
   send the customer the payment page of the open invoice, which the Dashboard has. `checkout` makes
   no second link while there is a subscription.
+- **Stripe tries a direct debit again only when the account had too little money in it.** That is
+  twice at most, within 30 days. After any other reason, such as a closed account, nothing happens
+  until the customer pays in another way.
 - **A direct debit can come back.** For eight weeks a customer can have the bank return it, without
   a reason. Stripe takes the money back and lists a dispute, and the webapp goes on saying that the
   invoice is paid.

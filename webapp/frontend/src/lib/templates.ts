@@ -6,7 +6,8 @@ interface Words {
   purpose: string;
   /** The same on the page of the template. */
   lead: string;
-  /** What to ask for in the chat, after "Erstelle mit ContentGun". */
+  /** What to ask for in the chat, after "Erstelle mit ContentGun", and a video after "Mach aus
+   * meiner neuesten Aufnahme". */
   order: string;
 }
 
@@ -78,12 +79,6 @@ const CARDS: Record<string, Words> = {
     lead: "Für ein Bild, das im Mittelpunkt steht, mit einer kurzen Bildunterschrift.",
     order: "einen Moment mit diesem Foto",
   },
-  "video-thumbnail": {
-    name: "Video-Thumbnail",
-    purpose: "Das Vorschaubild für ein Video",
-    lead: "Das Vorschaubild für ein Video.",
-    order: "ein Video-Thumbnail mit diesem Foto",
-  },
 };
 const SLIDES: Record<string, Words> = {
   "carousel-cover": {
@@ -105,9 +100,46 @@ const SLIDES: Record<string, Words> = {
     order: "die Schlussfolie für ein Karussell",
   },
 };
+const THUMBNAILS: Record<string, Words> = {
+  "video-thumbnail": {
+    name: "Video-Thumbnail",
+    purpose: "Das Vorschaubild für ein Video",
+    lead: "Das Vorschaubild für ein Video.",
+    order: "ein Video-Thumbnail mit diesem Foto",
+  },
+};
+
+interface VideoWords extends Words {
+  /** What every video of the template has. */
+  always: string;
+  /** What can be added to it. */
+  extras: string;
+}
+
+const VIDEOS: Record<string, VideoWords> = {
+  "talking-head": {
+    name: "Talking Head",
+    purpose: "Du sprichst in die Kamera, der Rest kommt dazu",
+    lead: "Für Videos, in denen du in die Kamera sprichst. Aus der Rohaufnahme wird ein fertiges Hochkant-Video.",
+    order: "ein fertiges Video",
+    always: "Titel, Untertitel, Farblook und aufbereitete Stimme",
+    extras: "Screenshots, Fotos, Clips und Prompts als Einblendung",
+  },
+};
+
+/** The kinds of templates in the order of the page, each with the format of its pictures there. */
+const PARTS = {
+  cards: { title: "Karten", words: CARDS, format: "4:5" },
+  carousel: { title: "Karussell", words: SLIDES, format: "1:1" },
+  thumbnails: { title: "Video-Thumbnails", words: THUMBNAILS, format: "9:16" },
+  videos: { title: "Videos", words: VIDEOS, format: "9:16" },
+};
+type Part = keyof typeof PARTS;
+const PART_IDS = Object.keys(PARTS) as Part[];
 
 const LABELS: Record<string, string> = {
   headline: "Überschrift",
+  title: "Titel",
   subline: "Unterzeile",
   body: "Text",
   cta: "Aufruf",
@@ -148,7 +180,16 @@ const DETAILS = ["pagination", "icon_color", "focus_x", "focus_y"];
 /** The handle is the same on every card. */
 const NOT_IN_PROMPT = [...DETAILS, "handle"];
 
-const wordsOf = ({ name }: Template): Words | undefined => CARDS[name] ?? SLIDES[name];
+/** A template without German words is a card, unless it says that it is for videos. */
+function partOf({ name, is_video }: Template): Part {
+  if (is_video) {
+    return "videos";
+  }
+  return PART_IDS.find((part) => part !== "videos" && name in PARTS[part].words) ?? "cards";
+}
+
+const wordsOf = (template: Template): Words | undefined =>
+  PARTS[partOf(template)].words[template.name];
 const labelOf = (field: string) => LABELS[field] ?? field;
 
 export const nameOf = (template: Template) => wordsOf(template)?.name ?? template.name;
@@ -160,27 +201,29 @@ export function purposeOf(template: Template): string | undefined {
   return withIcon ? `${purpose}, auch mit Icon` : purpose;
 }
 
-export const isSlide = ({ name }: Template) => name in SLIDES;
+export const videoWordsOf = ({ name, is_video }: Template) => (is_video ? VIDEOS[name] : undefined);
 
-/** The templates of a brand that are cards of their own. */
-export function cardsOf({ templates }: BrandView): Template[] {
-  const order = Object.keys(CARDS);
-  const placeOf = ({ name }: Template) => (name in CARDS ? order.indexOf(name) : order.length);
+export const isSlide = (template: Template) => partOf(template) === "carousel";
+
+function templatesIn(part: Part, { templates }: BrandView): Template[] {
+  const { words } = PARTS[part];
+  const order = Object.keys(words);
+  const placeOf = ({ name }: Template) => (name in words ? order.indexOf(name) : order.length);
   return templates
-    .filter((template) => !isSlide(template))
+    .filter((template) => partOf(template) === part)
     .sort((one, other) => placeOf(one) - placeOf(other));
 }
 
-/** Those that make a carousel. */
-const slidesOf = ({ templates }: BrandView): Template[] =>
-  Object.keys(SLIDES).flatMap((wanted) => templates.filter(({ name }) => name === wanted));
+/** The templates of a brand that are cards of their own. */
+export const cardsOf = (brand: BrandView) => templatesIn("cards", brand);
 
 /** The parts of the page with the templates of a brand, by the end of their address. */
 export const partsOf = (brand: BrandView) =>
-  [
-    { id: "cards", title: "Karten", templates: cardsOf(brand) },
-    { id: "carousel", title: "Karussell", templates: slidesOf(brand) },
-  ].filter(({ templates }) => templates.length > 0);
+  PART_IDS.map((id) => ({
+    id,
+    title: PARTS[id].title,
+    templates: templatesIn(id, brand),
+  })).filter(({ templates }) => templates.length > 0);
 
 const sampleOf = ({ samples }: Template, field: string) =>
   NOT_IN_PROMPT.includes(field) ? "" : (samples[field] ?? "").trim();
@@ -188,16 +231,15 @@ const sampleOf = ({ samples }: Template, field: string) =>
 /** The text that makes what the picture of a template shows. A customer with several brands names
  * the bundle, so that Claude takes the templates from there. */
 export function promptOf(template: Template, bundle?: string): string {
-  const { name, fields, code_sample } = template;
-  const order = wordsOf(template)?.order ?? `eine Karte mit der Vorlage ${name}`;
+  const { id, name, fields, code_sample, is_video } = template;
+  const order = wordsOf(template)?.order;
+  const first = is_video
+    ? `Mach aus meiner neuesten Aufnahme ${order ?? "ein Video"} mit dem Template ${id}.`
+    : named(`Erstelle mit ContentGun ${order ?? `eine Karte mit der Vorlage ${name}`}.`, bundle);
   const texts = fields
     .filter((field) => sampleOf(template, field))
     .map((field) => `${labelOf(field)}: ${sampleOf(template, field)}`);
-  return [
-    named(`Erstelle mit ContentGun ${order}.`, bundle),
-    ...texts,
-    ...(code_sample ? [`\n${code_sample.code.trim()}`] : []),
-  ].join("\n");
+  return [first, ...texts, ...(code_sample ? [`\n${code_sample.code.trim()}`] : [])].join("\n");
 }
 
 const named = (prompt: string, bundle?: string) =>
@@ -225,10 +267,13 @@ export function carouselPromptOf({ carousel }: BrandView, bundle?: string): stri
 /** The picture on this one is a logo, although nothing but its name says so. */
 const takesLogo = ({ name }: Template) => name === "card-sponsor";
 
-/** What to do before the prompt is sent, if it speaks of a picture. */
+/** What to do before the prompt is sent, if it speaks of a picture or a recording. */
 export function beforePromptOf(template: Template): string | undefined {
   if (takesLogo(template)) {
     return "Logo als SVG, PNG oder JPEG in den Chat legen, dann:";
+  }
+  if (template.is_video) {
+    return "Rohaufnahme in den Ordner „Videos“ legen, dann:";
   }
   return template.wants_photo ? "Foto in den Chat legen, dann:" : undefined;
 }
@@ -288,9 +333,9 @@ export function formatChoiceOf({ formats: [usual, ...others] }: Template): strin
   return others.length ? `${usual}, auf Wunsch ${others.join(" oder ")}` : `${usual}`;
 }
 
-/** The format of the picture among others: all cards look alike there, and all slides. */
+/** The format of the picture among others: all of a kind look alike there. */
 export function overviewFormatOf(template: Template): string {
-  const wanted = isSlide(template) ? "1:1" : "4:5";
+  const wanted = PARTS[partOf(template)].format;
   return template.formats.includes(wanted) ? wanted : (template.formats[0] ?? wanted);
 }
 

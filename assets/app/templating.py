@@ -18,7 +18,13 @@ from app.fonts import FontSet, load_font_set
 from app.formats import Format, dimensions, filename_token
 from app.guides import ExampleCarousel, load_example_carousel
 from app.hyphenation import hyphenate
-from app.images import ACCEPTED, file_data_uri, icon_file_data_uri, verify_xml_parser
+from app.images import (
+    ACCEPTED,
+    file_data_uri,
+    file_media_type,
+    icon_file_data_uri,
+    verify_xml_parser,
+)
 from app.looks import colors_of, themes_of
 from app.schemas import MAX_FIELD_LENGTH
 
@@ -34,6 +40,8 @@ ICON_SUFFIX = ".svg"
 BASE_DIR = "_base"
 BASE_CSS_FILE = "base.css"
 THEME_FIELD = "theme"
+CARD_KIND = "card"
+VIDEO_KIND = "video"
 REVISION_LENGTH = 16
 
 BUNDLE_KEYS = frozenset({"name", "description", "fonts"})
@@ -74,6 +82,21 @@ class TemplateSpec:
         return fmt in self.formats
 
 
+@dataclass(frozen=True)
+class VideoSpec:
+    """A template that videos are cut with. The service cannot render it: it only says what the
+    template is for and shows a still of it."""
+
+    id: str
+    bundle: str
+    name: str
+    description: str
+    formats: tuple[Format, ...]
+    samples: dict[str, str]
+    picture: Path
+    picture_type: str
+
+
 @dataclass(eq=False)
 class Bundle:
     name: str
@@ -82,6 +105,7 @@ class Bundle:
     fonts: FontSet
     specs: dict[str, TemplateSpec]
     environment: Environment
+    videos: list[VideoSpec] = dataclasses.field(default_factory=list)
     icons: dict[str, Path] = dataclasses.field(default_factory=dict)
     example_carousel: ExampleCarousel | None = None
     colors: dict[str, str] = dataclasses.field(default_factory=dict)
@@ -137,7 +161,7 @@ def _themes(directory: Path, bundle_dir: Path, default: str | None) -> tuple[str
     return themes_of("\n".join(_css_of(path, bundle_dir) for path in files), default)
 
 
-def _load_spec(directory: Path, bundle: str, bundle_dir: Path) -> TemplateSpec:
+def _load_spec(directory: Path, bundle: str, bundle_dir: Path) -> TemplateSpec | VideoSpec:
     name = directory.name
     template_id = f"{bundle}/{name}"
     meta_path = directory / META_FILE
@@ -145,16 +169,18 @@ def _load_spec(directory: Path, bundle: str, bundle_dir: Path) -> TemplateSpec:
     def invalid(problem: str) -> RuntimeError:
         return RuntimeError(f"{meta_path}: Template {template_id!r} {problem}.")
 
+    def check_file(file_name: str, required: bool = True) -> None:
+        path = directory / file_name
+        if required and not path.is_file():
+            raise RuntimeError(f"{directory}: Template {template_id!r} has no {file_name}.")
+        if path.exists() and not _inside(path, bundle_dir):
+            raise RuntimeError(f"{path}: Template {template_id!r} reaches outside its bundle.")
+
     if not NAME.fullmatch(name):
         raise RuntimeError(f"{directory}: The template name {name!r} must use {NAME_RULE}.")
     if not _inside(directory, bundle_dir):
         raise RuntimeError(f"{directory}: Template {template_id!r} lies outside its bundle.")
-    for required_file in (META_FILE, TEMPLATE_FILE):
-        if not (directory / required_file).is_file():
-            raise RuntimeError(f"{directory}: Template {template_id!r} has no {required_file}.")
-    for path in (meta_path, directory / TEMPLATE_FILE, directory / CSS_FILE):
-        if path.exists() and not _inside(path, bundle_dir):
-            raise RuntimeError(f"{path}: Template {template_id!r} reaches outside its bundle.")
+    check_file(META_FILE)
 
     try:
         with meta_path.open("rb") as handle:
@@ -172,6 +198,31 @@ def _load_spec(directory: Path, bundle: str, bundle_dir: Path) -> TemplateSpec:
         raise invalid(f"declares an unknown format: {exc}") from None
     if not formats:
         raise invalid("declares no formats")
+
+    kind = raw.get("kind", CARD_KIND)
+    if kind == VIDEO_KIND:
+        picture = raw.get("picture")
+        if not isinstance(picture, str) or not picture:
+            raise invalid("is a video without a picture")
+        check_file(picture)
+        picture_type = file_media_type(directory / picture)
+        if picture_type is None:
+            raise invalid(f"has the picture {picture!r}, which is not a {ACCEPTED} file")
+        return VideoSpec(
+            id=template_id,
+            bundle=bundle,
+            name=name,
+            description=raw.get("description", ""),
+            formats=formats,
+            samples={key: str(value) for key, value in raw.get("samples", {}).items()},
+            picture=directory / picture,
+            picture_type=picture_type,
+        )
+    if kind != CARD_KIND:
+        raise invalid(f"is of the unknown kind {kind!r}")
+
+    check_file(TEMPLATE_FILE)
+    check_file(CSS_FILE, required=False)
 
     fields = tuple(raw.get("fields", ()))
     required = tuple(raw.get("required", ()))
@@ -426,9 +477,13 @@ def _load_bundle(directory: Path) -> Bundle:
         if path.is_dir() and not skipped(path) and path.name not in reserved
     )
     specs = {}
+    videos = []
     for template_dir in sorted(directories):
         spec = _load_spec(template_dir, name, bundle_dir)
-        specs[spec.name] = spec
+        if isinstance(spec, VideoSpec):
+            videos.append(spec)
+        else:
+            specs[spec.name] = spec
     if not specs:
         raise RuntimeError(f"{directory}: Bundle {name!r} has no templates.")
 
@@ -444,6 +499,7 @@ def _load_bundle(directory: Path) -> Bundle:
         fonts=fonts,
         specs=specs,
         environment=_environment(bundle_dir),
+        videos=videos,
         icons=icons,
         example_carousel=example_carousel,
         colors=colors_of(_css_of(bundle_dir / BASE_DIR / BASE_CSS_FILE, bundle_dir)),
@@ -492,6 +548,10 @@ class TemplateRegistry:
     @property
     def bundles(self) -> list[Bundle]:
         return [self._bundles[name] for name in sorted(self._bundles)]
+
+    @property
+    def videos(self) -> list[VideoSpec]:
+        return [video for bundle in self.bundles for video in bundle.videos]
 
     def bundle(self, name: str) -> Bundle:
         return self._bundles[name]

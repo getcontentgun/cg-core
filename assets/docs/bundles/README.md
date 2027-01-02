@@ -109,6 +109,7 @@ Put the license of every font next to it in `fonts/`.
 | Key | Required | Description |
 |-----|----------|-------------|
 | `name` | no | Must equal the folder name when given |
+| `kind` | no | `card`, the default, or `video` for a template that the service does not render, see [Videos](#videos) |
 | `description` | no | Listed by `GET /v1/templates` and `GET /v1/guide`. Say what the template is for and how to fill its fields: the MCP server shows it to the model as the template's documentation |
 | `formats` | yes | One or more of `4:5`, `1:1`, `9:16`, `16:9`. The first is the default |
 | `fields` | yes | The fields a request may send |
@@ -160,6 +161,36 @@ plain text, escaped:
 A class without a rule in the CSS simply draws in the text color. The code is never hyphenated: the
 caps of 14 lines and 48 columns stand in for `| hyphenate`, so a template's floor for the code
 must hold 14 lines of 48 columns, line numbers included, see [Code](../render.md#code).
+
+### Videos
+
+A bundle can also name the templates that its videos are cut with. The service cuts no video and
+renders none of them. It says what such a template is for and has a still of it, so that
+`contentgun-webapp` can show it next to the cards. Its folder holds a `template.toml` and the still,
+and no `template.html.j2`:
+
+```
+name = "talking-head"
+kind = "video"
+description = "Somebody speaks to the camera, with a title and captions."
+formats = ["9:16"]
+picture = "talking-head.jpg"
+
+[samples]
+title = "Gute Vorlagen sparen Zeit"
+```
+
+| Key | Required | Description |
+|-----|----------|-------------|
+| `kind` | yes | `video` |
+| `picture` | yes | The still, a PNG, JPEG or WebP file in the folder, in the first of the formats |
+| `formats` | yes | As for a card |
+| `name`, `description` | no | As for a card |
+| `[samples]` | no | The texts of the video on the still, by any name |
+
+Only [`GET /v1/guide`](../guide.md) names it, in a list of its own. It is missing from
+`GET /v1/templates`, so Claude never tries to render it, and a render request for it is a `400` for
+an unknown template. A bundle needs at least one template besides its videos.
 
 ## Icons
 
@@ -259,7 +290,8 @@ message begins with the file at fault and names the bundle or the template:
 - `bundle.toml` is missing, is not valid TOML, has an unknown key, names another bundle or has a description that is not a string
 - a bundle has no font face, no check, a face with a missing or invalid key, or a check that no face covers
 - a font file is missing, smaller than 1 KB, not a woff2 file or linked from outside `fonts/`; all of a bundle's broken files are listed in one message
-- a bundle has no template, or a template lacks `template.toml` or `template.html.j2`
+- a bundle has no template that the service renders, or one of them lacks `template.toml` or `template.html.j2`
+- a template is of an unknown `kind`, or a video has no picture or one that is not a PNG, JPEG or WebP file
 - a `template.toml` breaks one of its rules, see the table above
 - a fallback image is missing, outside the bundle's `assets/`, or not a PNG, JPEG or WebP file
 - an icon of the set has a name against the rule or breaks the SVG rules

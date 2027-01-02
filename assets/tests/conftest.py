@@ -117,6 +117,21 @@ def write_template(
     return directory
 
 
+VIDEO_TEMPLATE = (
+    'kind = "video"\ndescription = "A talking head."\nformats = ["9:16"]\n'
+    'picture = "still.png"\n[samples]\ntitle = "Hallo"\n'
+)
+
+
+def write_video(bundle_dir: Path, name: str = "talking-head", toml: str = VIDEO_TEMPLATE) -> Path:
+    """A template that videos are cut with, and its still."""
+    directory = bundle_dir / name
+    directory.mkdir()
+    (directory / "template.toml").write_text(f'name = "{name}"\n{toml}', encoding="utf-8")
+    (directory / "still.png").write_bytes(base64.b64decode(image_base64()))
+    return directory
+
+
 def source_face() -> dict:
     """The first font face of the bundle the suite tests, whose file every small bundle
     borrows."""

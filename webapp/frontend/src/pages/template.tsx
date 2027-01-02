@@ -10,6 +10,7 @@ import {
   omittableOf,
   optionalOf,
   promptOf,
+  videoWordsOf,
 } from "../lib/templates";
 import { Choice } from "../ui/choice";
 import { Prompt } from "../ui/copy";
@@ -37,13 +38,14 @@ export function TemplatePage() {
 function Page({ brand, template }: { brand: BrandView; template: Template }) {
   const { brands = [], hasApi, pages } = useBrands();
   const pictureOf = usePictureOf(brand);
-  const { formats, description } = template;
+  const { formats, description, is_video } = template;
   const [format = "", setFormat] = useState(formats[0]);
   const several = brands.length > 1;
   const name = nameOf(template);
   const lead = leadOf(template);
   const omittable = omittableOf(template);
   const optional = optionalOf(template);
+  const video = videoWordsOf(template);
   return (
     <>
       <BackLink to={several ? `${pages}/templates/${brand.name}` : `${pages}/templates`}>
@@ -83,13 +85,20 @@ function Page({ brand, template }: { brand: BrandView; template: Template }) {
                 <Link to={`${pages}/help#carousel`}>Hilfe</Link>.
               </p>
             )}
+            {is_video && (
+              <p className="mt-4 text-soft">
+                Geschnitten wird mit dem Videoeditor auf deinem Mac, nicht über den Connector.
+              </p>
+            )}
           </Part>
-          <Part title="Was noch geht">
+          <Part title={is_video ? "Was drin ist" : "Was noch geht"}>
             <dl>
+              {video && <Row title="Immer dabei">{video.always}</Row>}
+              {video && <Row title="Dazunehmen">{video.extras}</Row>}
               {omittable.length > 0 && <Row title="Weglassen">{omittable.join(", ")}</Row>}
               {optional.length > 0 && <Row title="Dazunehmen">{optional.join(", ")}</Row>}
               <Row title="Format">{formatChoiceOf(template)}</Row>
-              {hasApi && <Row title="Name für die API">{template.id}</Row>}
+              {hasApi && !is_video && <Row title="Name für die API">{template.id}</Row>}
             </dl>
           </Part>
         </div>

@@ -239,10 +239,20 @@ class GuideTemplateInfo(BaseModel):
     code_sample: CodeSampleInfo | None = None
 
 
+class GuideVideoInfo(BaseModel):
+    id: str
+    bundle: str
+    name: str
+    description: str
+    formats: list[Format]
+    samples: dict[str, str]
+
+
 class GuideResponse(BaseModel):
     ok: bool = True
     bundles: list[GuideBundleInfo]
     templates: list[GuideTemplateInfo]
+    videos: list[GuideVideoInfo]
 
 
 class HealthResponse(BaseModel):

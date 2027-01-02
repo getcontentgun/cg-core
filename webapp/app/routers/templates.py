@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from app import preview_requests
 from app.access import Admin, Member, OpenStore, never_stored
-from app.assets import Catalogs, Template, TemplateBundle
+from app.assets import Catalogs, Template, TemplateBundle, still_of
 from app.errors import ApiError
 from app.store import Tenant
 
@@ -92,12 +92,16 @@ class _Pictures:
         self._revision = revision
         self._catalogs = catalogs
         self._previews = request.app.state.previews
+        self._settings = request.app.state.settings
 
     async def card(self, tenant: Tenant, template: str, size: str) -> Response:
         bundle = await self._bundle(tenant)
         for known in bundle.templates:
             for fmt in known.formats:
                 if (known.name, fmt.replace(":", "x")) == (template, size):
+                    if known.is_video:
+                        still, media_type = await still_of(tenant.name, known.id, self._settings)
+                        return self._answer(bundle, still, media_type)
                     body = preview_requests.card(known.model_dump(), fmt, bundle.colors)
                     return await self._picture(tenant, bundle, f"{template}_{size}", body)
         raise ApiError(404, "Not found.")
@@ -119,8 +123,11 @@ class _Pictures:
         self, tenant: Tenant, bundle: TemplateBundle, name: str, body: Mapping[str, Any]
     ) -> Response:
         picture = await self._previews.show(tenant.name, bundle, name, body)
+        return self._answer(bundle, picture, "image/png")
+
+    def _answer(self, bundle: TemplateBundle, picture: bytes, media_type: str) -> Response:
         kept = KEPT if self._revision == bundle.revision else "no-store"
-        return Response(picture, media_type="image/png", headers={"Cache-Control": kept})
+        return Response(picture, media_type=media_type, headers={"Cache-Control": kept})
 
 
 Pictures = Annotated[_Pictures, Depends()]

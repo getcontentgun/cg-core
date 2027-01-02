@@ -154,6 +154,7 @@ export const template = (id: string, changes: Partial<Template> = {}): Template 
   accepts_icon: false,
   has_fallback_image: false,
   wants_photo: false,
+  is_video: false,
   themes: [],
   samples: {
     headline: "Gute Vorlagen sparen Stunden.",
@@ -177,6 +178,14 @@ export const QUOTE = template("acme/quote", {
     handle: "@acme",
     pagination: "1/5",
   },
+});
+
+export const VIDEO = template("acme/talking-head", {
+  formats: ["9:16"],
+  fields: ["title"],
+  required: ["title"],
+  is_video: true,
+  samples: { title: "Gute Vorlagen sparen Zeit" },
 });
 
 export const brand = (name: string, changes: Partial<BrandView> = {}): BrandView => ({

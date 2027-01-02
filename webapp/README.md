@@ -64,9 +64,9 @@ that have begun, and no session.
 
 ## What the users of a tenant see
 
-- **Templates:** the cards and the slides of each brand, with a picture, the prompt for the chat and
-  what else the template can do. As long as a tenant has no bundle of its own, these are the
-  templates of the Default-Bundle.
+- **Templates:** the cards, the slides, the thumbnails and the templates for videos of each brand,
+  with a picture, the prompt for the chat and what else the template can do. As long as a tenant has
+  no bundle of its own, these are the templates of the Default-Bundle.
 - **Help:** the setup at claude.ai, examples for the chat, the example carousel of the brand, and an
   example for the API if the module is on. With `HELP_VIDEO_URL` the page begins with a video.
 - **Settings:** the own name. An owner also sees the team and the plan, and changes the billing
@@ -84,6 +84,9 @@ them for the first time, one after the other. They lie in `previews/` below `DAT
 but the users of the tenant and an admin gets them. A template that needs a photo gets stripes in
 the color of the brand. When a bundle changes, its old pictures go. To have all of them drawn anew,
 delete the folder.
+
+A template that videos are cut with is only shown: ContentGun cuts no video. Its picture is a still
+that lies in the bundle, see "Videos" in `assets/docs/bundles/README.md`.
 
 ## The user interface
 

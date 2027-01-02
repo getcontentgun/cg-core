@@ -46,7 +46,8 @@ class CodeSample(BaseModel):
 
 
 class Template(BaseModel):
-    """A template with what it takes, and with the samples that show it."""
+    """A template with what it takes, and with the samples that show it. contentgun-assets does not
+    render one that videos are cut with: it only has a still, and the texts on it as samples."""
 
     id: str
     name: str
@@ -60,6 +61,7 @@ class Template(BaseModel):
     accepts_icon: bool
     has_fallback_image: bool
     wants_photo: bool
+    is_video: bool
     themes: list[str]
     samples: dict[str, str]
     code_sample: CodeSample | None
@@ -151,19 +153,46 @@ async def catalog_of(tenant: str, config: Settings) -> list[TemplateBundle]:
             both = template | shown[template["id"]]
             both["formats"] = [size["format"] for size in template["formats"]]
             templates[template["bundle"]].append(both)
-        return [_bundle(bundle, templates[bundle["name"]]) for bundle in guide["bundles"]]
+        videos = defaultdict(list)
+        for video in guide["videos"]:
+            videos[video["bundle"]].append(_video(video))
+        return [
+            _bundle(bundle, templates[bundle["name"]], videos[bundle["name"]])
+            for bundle in guide["bundles"]
+        ]
 
 
-def _bundle(shown: Mapping[str, Any], templates: list[dict[str, Any]]) -> TemplateBundle:
+def _video(shown: Mapping[str, Any]) -> Template:
+    texts = list(shown["samples"])
+    return Template(
+        **shown,
+        fields=texts,
+        required=texts,
+        defaults={},
+        icons=[],
+        accepts_image=False,
+        accepts_icon=False,
+        has_fallback_image=False,
+        wants_photo=False,
+        is_video=True,
+        themes=[],
+        code_sample=None,
+    )
+
+
+def _bundle(
+    shown: Mapping[str, Any], templates: list[dict[str, Any]], videos: list[Template]
+) -> TemplateBundle:
     example, colors = shown["carousel"], shown["colors"]
+    cards = [
+        Template(**template, wants_photo=preview_requests.wants_photo(template), is_video=False)
+        for template in templates
+    ]
     return TemplateBundle(
         name=shown["name"],
         revision=shown["revision"],
         colors=colors,
-        templates=[
-            Template(**template, wants_photo=preview_requests.wants_photo(template))
-            for template in templates
-        ],
+        templates=cards + videos,
         prompt=None if example is None else example["prompt"],
         slides=preview_requests.slides(example, templates, colors),
     )
@@ -176,6 +205,16 @@ async def draw(tenant: str, body: Mapping[str, Any], config: Settings) -> bytes:
             headers = _for_tenant(tenant) | {"X-Contentgun-Preview": "1"}
             response = await client.post("/v1/render", json=body, headers=headers)
         return _checked(response, "no_preview", "picture").content
+
+
+async def still_of(tenant: str, video: str, config: Settings) -> tuple[bytes, str]:
+    """The picture of a template that videos are cut with, and its media type."""
+    with _asking("no_preview"):
+        async with new_async_client(config) as client:
+            path = f"/v1/guide/pictures/{video}"
+            response = await client.get(path, headers=_for_tenant(tenant))
+        picture = _checked(response, "no_preview", "picture")
+        return picture.content, picture.headers["Content-Type"]
 
 
 def _for_tenant(tenant: str) -> dict[str, str]:

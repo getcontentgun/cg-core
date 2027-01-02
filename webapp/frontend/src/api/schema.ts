@@ -201,6 +201,7 @@ export interface Template {
   accepts_icon: boolean;
   has_fallback_image: boolean;
   wants_photo: boolean;
+  is_video: boolean;
   themes: string[];
   samples: Record<string, string>;
   code_sample: CodeSample | null;

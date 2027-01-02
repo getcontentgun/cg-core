@@ -1,7 +1,9 @@
 from fastapi import APIRouter
+from fastapi.responses import FileResponse
 
 from app.auth import CurrentTenant
 from app.code import CodeSample
+from app.errors import ApiError
 from app.guides import ExampleCarousel
 from app.schemas import (
     CodeSampleInfo,
@@ -10,6 +12,7 @@ from app.schemas import (
     GuideBundleInfo,
     GuideResponse,
     GuideTemplateInfo,
+    GuideVideoInfo,
 )
 
 router = APIRouter(prefix="/v1", tags=["guide"])
@@ -64,4 +67,25 @@ async def guide(tenant: CurrentTenant) -> GuideResponse:
         )
         for spec in registry.specs
     ]
-    return GuideResponse(bundles=bundles, templates=templates)
+    videos = [
+        GuideVideoInfo(
+            id=video.id,
+            bundle=video.bundle,
+            name=video.name,
+            description=video.description,
+            formats=list(video.formats),
+            samples=dict(video.samples),
+        )
+        for video in registry.videos
+    ]
+    return GuideResponse(bundles=bundles, templates=templates, videos=videos)
+
+
+@router.get("/guide/pictures/{bundle}/{name}", response_class=FileResponse)
+async def video_picture(bundle: str, name: str, tenant: CurrentTenant) -> FileResponse:
+    """The still of a video template."""
+    wanted = f"{bundle}/{name}"
+    for video in tenant.registry.videos:
+        if video.id == wanted:
+            return FileResponse(video.picture, media_type=video.picture_type)
+    raise ApiError(404, f"No video template is called {wanted!r}.")

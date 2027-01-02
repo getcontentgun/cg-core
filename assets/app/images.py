@@ -22,6 +22,7 @@ SIGNATURES: tuple[tuple[bytes, str], ...] = (
 )
 RIFF_HEADER = b"RIFF"
 WEBP_TAG = b"WEBP"
+SIGNATURE_BYTES = 12
 
 ACCEPTED = "PNG, JPEG or WebP"
 
@@ -85,6 +86,12 @@ def file_data_uri(path: Path) -> str:
     if mime is None:
         raise RuntimeError(f"Fallback image {path} is not a {ACCEPTED} file.")
     return _data_uri(mime, data)
+
+
+def file_media_type(path: Path) -> str | None:
+    """The media type of an image file, or None for a file that is no image the service takes."""
+    with path.open("rb") as handle:
+        return _sniff(handle.read(SIGNATURE_BYTES))
 
 
 def data_uri_size(uri: str | None) -> int:

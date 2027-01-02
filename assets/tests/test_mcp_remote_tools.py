@@ -427,7 +427,7 @@ async def test_what_the_guide_has_for_the_web_app_does_not_reach_claude():
     service = FakeService()
     looks = {"revision": "0123456789abcdef", "colors": {"color-accent": "#f2b33d"}}
     bundles = [bundle | looks for bundle in GUIDE["bundles"]]
-    answer = {"ok": True, **GUIDE, "bundles": bundles}
+    answer = {"ok": True, **GUIDE, "bundles": bundles, "videos": [{"id": "brand/talking-head"}]}
     service.answers["/v1/guide"] = httpx.Response(200, json=answer)
     async with connected(service) as (remote, token):
         result = await tool(remote.client, token, "guide")

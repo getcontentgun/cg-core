@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import type { MyTenant } from "../api/schema";
-import { ACME, brand, MARIA, template } from "./samples";
+import { ACME, brand, MARIA, template, VIDEO } from "./samples";
 import { open, refused, terms } from "./server";
 
 const PROMPT = `Erstelle mit ContentGun eine Zitatkarte.
@@ -40,6 +40,31 @@ it("shows the cards of a brand and then the slides, each kind in one format", as
     "/api/previews/acme/carousel-closing/1x1?revision=r1",
   ]);
   expect(part("Karten").getByText("4:5 und 1:1")).toBeVisible();
+});
+
+it("shows thumbnails and videos apart from the cards, if a brand has them", async () => {
+  const thumbnail = template("acme/video-thumbnail", { formats: ["4:5", "9:16"] });
+  const interview = { ...VIDEO, id: "acme/interview", name: "interview" };
+  const templates = [template("acme/card"), interview, VIDEO, thumbnail];
+  await open("/templates", asMaria([brand("acme", { templates })]));
+  expect(namesIn("Karten")).toEqual(["Karte"]);
+  expect(namesIn("Video-Thumbnails")).toEqual(["Video-Thumbnail"]);
+  expect(namesIn("Videos")).toEqual(["Talking Head", "interview"]);
+  expect(picturesIn("Video-Thumbnails")).toEqual([
+    "/api/previews/acme/video-thumbnail/9x16?revision=r1",
+  ]);
+  expect(screen.queryByRole("heading", { name: "Karussell" })).not.toBeInTheDocument();
+});
+
+it("says what is in a video and that the connector does not cut it", async () => {
+  await open("/templates/acme/talking-head", asMaria([brand("acme", { templates: [VIDEO] })]));
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Talking Head");
+  expect(screen.getByText(/auf deinem Mac, nicht über den Connector/)).toBeVisible();
+  expect(terms()).toEqual({
+    "Immer dabei": "Titel, Untertitel, Farblook und aufbereitete Stimme",
+    Dazunehmen: "Screenshots, Fotos, Clips und Prompts als Einblendung",
+    Format: "9:16",
+  });
 });
 
 it("shows a template that has no German words by its own", async () => {

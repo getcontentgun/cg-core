@@ -166,6 +166,14 @@ def template_of(template_id: str, **changes: Any) -> dict[str, Any]:
     return values | changes
 
 
+VIDEO = {
+    "id": "acme/talking-head",
+    "bundle": "acme",
+    "name": "talking-head",
+    "description": "What talking-head is for.",
+    "formats": ["9:16"],
+    "samples": {"title": "A title"},
+}
 CAROUSEL_NAMES = ("carousel-cover", "carousel-content", "carousel-closing")
 EXAMPLE = {
     "prompt": "Erstelle mit ContentGun ein Karussell.",
@@ -214,6 +222,7 @@ class FakeAssets:
             {"name": "acme", "revision": "a1", "colors": {}, "carousel": EXAMPLE},
             {"name": "acme-events", "revision": "e1", "colors": {}, "carousel": None},
         ]
+        self.videos: list[dict[str, Any]] = []
         self.drawn: list[tuple[str, dict[str, Any]]] = []
         self.may_draw = asyncio.Event()
         self.may_draw.set()
@@ -237,7 +246,12 @@ class FakeAssets:
             ]
             return self._answer({"ok": True, "bundles": [], "templates": listed})
         if path == "/v1/guide":
-            return self._answer({"ok": True, "bundles": self.guide, "templates": self.templates})
+            shown = {"bundles": self.guide, "templates": self.templates, "videos": self.videos}
+            return self._answer({"ok": True} | shown)
+        if path == f"/v1/guide/pictures/{VIDEO['id']}":
+            still = self._answer(b"still")
+            still.headers["Content-Type"] = "image/jpeg"
+            return still
         return self._answer({"ok": True, "bundles": self.bundles})
 
     def _answer(self, body: Any) -> httpx.Response:

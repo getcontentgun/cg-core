@@ -11,6 +11,7 @@ from app.assets import CATALOG_SECONDS
 from tests.conftest import (
     REFUSAL,
     USER,
+    VIDEO,
     Clock,
     running,
     sign_in,
@@ -79,6 +80,21 @@ async def test_a_card_for_a_photo_gets_one(config, filled, assets, outbox):
     (_, with_one), (_, without) = assets.drawn
     assert base64.b64decode(with_one["image"]).startswith(b"\x89PNG")
     assert "image" not in without
+
+
+async def test_a_video_template_has_a_still_that_nobody_draws(config, filled, assets, outbox):
+    assets.videos = [VIDEO]
+    path = "/api/previews/acme/talking-head/9x16"
+    async with signed_in(config, outbox, USER) as client:
+        still = await client.get(f"{path}?revision=a1")
+        old = await client.get(f"{path}?revision=a0")
+        assets.answers = [404]
+        failed = await client.get(path)
+    assert (still.status_code, still.content) == (200, b"still")
+    assert still.headers["Content-Type"] == "image/jpeg"
+    assert (still.headers["Cache-Control"], old.headers["Cache-Control"]) == (KEPT, "no-store")
+    assert (failed.status_code, failed.json()["code"]) == (502, "no_preview")
+    assert (assets.drawn, pictures_of(config)) == ([], [])
 
 
 @pytest.mark.parametrize(

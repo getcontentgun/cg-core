@@ -209,7 +209,8 @@ the customers with it.
       },
       "code_sample": null
     }
-  ]
+  ],
+  "videos": []
 }
 ```
 
@@ -226,4 +227,18 @@ curl -s -H "Authorization: Bearer $API_KEY" http://127.0.0.1:8010/v1/guide
 - `carousel` is the example carousel of the bundle's `guide.toml`, see [Template bundles](bundles/README.md#guidetoml), with the request that makes it as `prompt`; a bundle without the file has `null`. The slides come in order, a `carousel-cover`, one or more `carousel-content` and a `carousel-closing`, each with the id of its template, its fields as the file gives them, and `icon_name`, an icon of the bundle's set or `null`. The service checked every slide like a render request when it loaded the bundle.
 - The slides of an example carousel usually carry neither pagination nor handle: whoever renders the carousel numbers the slides and sets the handle, as the MCP tool `render_carousel` does.
 - `themes` are the values the field `theme` takes, the default first, as the CSS of the bundle selects them with `data-theme`, see [Template bundles](bundles/README.md#look). It is empty for a template without the field. `has_fallback_image` says whether a card without an image shows one of the bundle, and `code_sample` is the `[code_sample]` of a template with code, else `null`.
-- `revision` and `colors` are for `contentgun-webapp`, and the tool `guide` leaves them out. `revision` changes with every file of the bundle and with the version of the service, so a picture of a card is good for as long as it stays the same. `colors` holds the custom properties of the bundle that are a color, by their name without the `--` in front.
+- `videos` are the templates that the videos of a bundle are cut with, see [Template bundles](bundles/README.md#videos). The service does not render them, so `GET /v1/templates` does not list them. Each has its `id`, `bundle`, `name`, `description`, `formats` and `samples`, and a still at the address below. The bundle `demo` has none.
+- `revision`, `colors` and `videos` are for `contentgun-webapp`, and the tool `guide` leaves them out. `revision` changes with every file of the bundle and with the version of the service, so a picture of a card is good for as long as it stays the same. `colors` holds the custom properties of the bundle that are a color, by their name without the `--` in front.
+
+## GET /v1/guide/pictures/<bundle>/<template>
+
+The still of a template of `videos`, as the file in the bundle.
+
+**Method:** `GET`
+**Auth:** `Authorization: Bearer <key>`
+
+| Status | Body | Description |
+|--------|------|-------------|
+| `200` | the image | `image/png`, `image/jpeg` or `image/webp` |
+| `401` | `{"ok": false, "error": "Unauthorized."}` | Missing or wrong key |
+| `404` | `{"ok": false, "error": "No video template is called 'acme/talking-head'."}` | The tenant has no video template of this name. A card has no still: render it |

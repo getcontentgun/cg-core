@@ -14,7 +14,7 @@ import {
   purposeOf,
   spelledOut,
 } from "../lib/templates";
-import { brand, QUOTE, template } from "./samples";
+import { brand, QUOTE, template, VIDEO } from "./samples";
 
 const CODE = template("acme/code", {
   fields: ["headline", "filename"],
@@ -49,8 +49,19 @@ describe("the prompt of a template", () => {
     );
   });
 
+  it("names the template of a video, whose words nobody has to know", () => {
+    const asked = "mit dem Template acme/talking-head.\nTitel: Gute Vorlagen sparen Zeit";
+    expect(promptOf(VIDEO, "acme")).toBe(
+      `Mach aus meiner neuesten Aufnahme ein fertiges Video ${asked}`,
+    );
+    expect(promptOf({ ...VIDEO, name: "interview" })).toBe(
+      `Mach aus meiner neuesten Aufnahme ein Video ${asked}`,
+    );
+  });
+
   it.each([
     [template("acme/card"), undefined],
+    [VIDEO, "Rohaufnahme in den Ordner „Videos“ legen, dann:"],
     [template("acme/card-image", { wants_photo: true }), "Foto in den Chat legen, dann:"],
     [
       template("acme/card-sponsor", { wants_photo: true }),
@@ -148,10 +159,11 @@ describe("the format", () => {
     expect(formatChoiceOf(template("acme/card", { formats }))).toBe(words);
   });
 
-  it("of a picture is the same for all cards and for all slides, if they have it", () => {
+  it("of a picture is the same for all templates of a kind, if they have it", () => {
     const all = { formats: ["9:16", "4:5", "1:1"] };
     expect(overviewFormatOf(template("acme/card", all))).toBe("4:5");
     expect(overviewFormatOf(template("acme/carousel-cover", all))).toBe("1:1");
+    expect(overviewFormatOf(template("acme/video-thumbnail", all))).toBe("9:16");
     expect(overviewFormatOf(template("acme/card", { formats: ["9:16"] }))).toBe("9:16");
   });
 });

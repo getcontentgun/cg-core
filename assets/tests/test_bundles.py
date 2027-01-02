@@ -11,10 +11,12 @@ from tests.conftest import (
     BUILTIN_DIR,
     BUNDLE,
     MINIMAL_TEMPLATE,
+    VIDEO_TEMPLATE,
     image_base64,
     template_toml,
     write_bundle,
     write_template,
+    write_video,
 )
 
 IMAGE_TEMPLATE = template_toml('image = true\nfallback_image = "backdrop.png"\n')
@@ -307,6 +309,45 @@ def test_a_template_file_linked_from_outside_stops_the_start(tmp_path):
     outside.write_text("body {}", encoding="utf-8")
     (bundle / "plain" / "template.css").symlink_to(outside)
     assert "Template 'mini/plain' reaches outside its bundle." in refusal(tmp_path)
+
+
+def test_a_video_template_stays_apart_from_those_that_are_rendered(tmp_path):
+    directory = write_video(write_bundle(tmp_path))
+    registry = TemplateRegistry.load(tmp_path)
+    assert registry.ids == ["mini/plain"]
+    with pytest.raises(UnknownTemplateError):
+        registry.get("mini/talking-head")
+    [video] = registry.videos
+    assert (video.id, video.bundle, video.name) == ("mini/talking-head", "mini", "talking-head")
+    assert (video.description, video.formats) == ("A talking head.", (Format.STORY,))
+    assert video.samples == {"title": "Hallo"}
+    assert (video.picture, video.picture_type) == (directory.resolve() / "still.png", "image/png")
+
+
+@pytest.mark.parametrize(
+    ("replace", "message"),
+    [
+        (('"video"', '"clip"'), "is of the unknown kind 'clip'"),
+        (('"video"', '"card"'), "has no template.html.j2"),
+        (('picture = "still.png"', ""), "is a video without a picture"),
+        (('"still.png"', '"other.png"'), "has no other.png"),
+        (('"still.png"', '"template.toml"'), "which is not a PNG, JPEG or WebP file"),
+        (('"still.png"', '"../../still.png"'), "reaches outside its bundle"),
+        (('"9:16"', ""), "declares no formats"),
+    ],
+    ids=["kind", "card", "no picture", "missing", "no image", "outside", "no format"],
+)
+def test_an_invalid_video_template_stops_the_start(tmp_path, replace, message):
+    write_png(tmp_path / "still.png")
+    write_video(write_bundle(tmp_path), toml=VIDEO_TEMPLATE.replace(*replace))
+    text = refusal(tmp_path)
+    assert "Template 'mini/talking-head' " in text
+    assert message in text
+
+
+def test_a_bundle_needs_more_than_videos(tmp_path):
+    write_video(write_bundle(tmp_path, templates={}))
+    assert "Bundle 'mini' has no templates." in refusal(tmp_path)
 
 
 def test_a_bundle_linked_into_the_directory_is_loaded(tmp_path):

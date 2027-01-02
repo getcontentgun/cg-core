@@ -11,6 +11,7 @@ from tests.conftest import (
     REFUSAL,
     STUDIO,
     USER,
+    VIDEO,
     Clock,
     signed_in,
     template_of,
@@ -30,7 +31,7 @@ async def test_a_user_sees_the_templates_of_their_brands(config, filled, assets,
     assert [template["id"] for template in events["templates"]] == ["acme-events/card"]
     names = ["card", "card-image", *CAROUSEL_NAMES]
     assert [template["name"] for template in acme["templates"]] == names
-    known = template_of("acme/card", formats=["4:5", "1:1"], wants_photo=False)
+    known = template_of("acme/card", formats=["4:5", "1:1"], wants_photo=False, is_video=False)
     del known["bundle"]
     assert acme["templates"][0] == known
     assert [template["wants_photo"] for template in acme["templates"][:2]] == [False, True]
@@ -39,6 +40,17 @@ async def test_a_user_sees_the_templates_of_their_brands(config, filled, assets,
         "format": "1:1",
         "slides": ["Slide 1", "Slide 2", "Slide 3"],
     }
+
+
+async def test_a_video_template_comes_after_the_others_of_its_brand(config, filled, assets, outbox):
+    assets.videos = [VIDEO]
+    async with signed_in(config, outbox, USER) as client:
+        acme, events = (await client.get("/api/templates")).json()
+    *others, video = acme["templates"]
+    assert (video["id"], video["is_video"]) == ("acme/talking-head", True)
+    assert (video["formats"], video["samples"]) == (["9:16"], {"title": "A title"})
+    assert (video["fields"], video["required"]) == (["title"], ["title"])
+    assert not any(template["is_video"] for template in others + events["templates"])
 
 
 async def test_the_admin_sees_those_of_any_tenant(config, filled, assets, outbox):

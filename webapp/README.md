@@ -144,7 +144,7 @@ the tenant. `bin/tenant remove` in `cg-infra` runs it at the right time, and "De
 
 The tenants pay through Stripe, by direct debit or by card. The webapp leads the plan, the price, the
 end and the billing address, and hands them on. Stripe leads the payment method, the invoices, the
-tax and what is paid. What to set up there is in [The account at Stripe](docs/stripe.md). Without
+tax and what is paid; a refund or a credit note is made in its Dashboard. Without
 `STRIPE_SECRET_KEY` payments are off, and everything else works the same.
 
 1. A tenant needs a plan that costs something and a complete billing address, with the mail address
@@ -153,18 +153,18 @@ tax and what is paid. What to set up there is in [The account at Stripe](docs/st
 2. `checkout`, or the button under "Plan", makes a link. It works once and for 24 hours.
 3. On that page of Stripe the customer enters an account or a card, and comes back to `/danke`, a
    page that needs no sign-in.
-4. From then on Stripe charges every month or every year, and sends each invoice by mail. Free
+4. From then on Stripe charges every month or every year, and mails each invoice once it is paid. Free
    months come first, for a year as well. Nobody pays for the time before the link was used.
 5. After every change, Stripe calls `POST /webhooks/stripe`. The webapp takes that as a hint, asks
-   Stripe for the state and stores it.
+   Stripe for the state and stores it. Messages about other customers of the account are passed over.
 
 | State on the console | What it means |
 |---|---|
 | `no payment method yet` | The customer has not used a link yet |
 | `first charge on <day>` | The payment method is there, and the free months last until that day |
 | `being charged` | Stripe collects the money. A direct debit takes some working days |
-| `paid until <day>` | This is the last day that is paid |
-| `payment failed` | Stripe tries it again on its own |
+| `paid until <day>` | This is the last day that is paid. It stays when a customer has the bank return a direct debit later, which Stripe lists as a dispute |
+| `payment failed` | Mostly, Stripe tries it again on its own |
 | `problem with the invoice: …` | Stripe cannot write one, or not with the right tax. Mostly the billing address is wrong, and storing the right one settles it |
 | `subscription ended` | Nothing is charged any more. Another link begins anew |
 
@@ -179,6 +179,23 @@ or does not answer, it is not stored and has to be made again. What it does to t
 - **An end** takes effect once that day is over, and gives no money back.
 - **Another billing address** counts from the next invoice on.
 - **The start and the free months** change nothing any more after the first charge.
+
+### What it needs at Stripe
+
+- **A key** for `STRIPE_SECRET_KEY`. In a sandbox that is its secret key. In the live account, make a
+  restricted one with write access to Customers, Products, Prices, Checkout Sessions and
+  Subscriptions, and read access to Invoices. Sandbox and live account know nothing of each other:
+  whoever has paid in the one has no payment method in the other.
+- **An event destination** for the address `<PUBLIC_APP_URL>/webhooks/stripe`, with the payload format
+  Snapshot. Its signing secret is `STRIPE_WEBHOOK_SECRET`. The events are
+  `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`,
+  `invoice.paid`, `invoice.payment_failed` and `invoice.finalization_failed`. Stripe cannot reach a
+  computer at home: leave the secret out there, and `payments` asks Stripe instead.
+- **Stripe Tax** with a registration for the country of the company. Without one, the tax on every
+  invoice is 0, and Stripe reports no error.
+- **Some settings.** The mails about successful payments are on, because they bring the invoices. A
+  subscription stays past due after all retries and is not canceled. Customers get no link to manage
+  their subscriptions, or they cancel past the webapp.
 
 ## The tenants file
 

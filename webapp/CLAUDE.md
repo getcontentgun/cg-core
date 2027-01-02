@@ -5,8 +5,7 @@
 `contentgun-webapp` is the web app of ContentGun, for customers and for its admin, and the leading
 source for the tenants. It runs as the container `webapp` next to `assets`, `mcp`, `publish` and
 `transcribe` on the server described in `cg-infra`. `README.md` has the commands, the settings, what
-customers see, how the tenants pay and how a change of a tenant works. `docs/stripe.md` shows how to
-set up the account at Stripe.
+customers see, how the tenants pay, what that needs at Stripe and how a change of a tenant works.
 
 It is built like `publish/`, and thin on purpose. One process, one SQLite file with the stdlib
 `sqlite3`, no ORM, no queue, no SDK of Stripe. What `publish` has solved is taken from there.

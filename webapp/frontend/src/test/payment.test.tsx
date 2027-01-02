@@ -51,9 +51,13 @@ describe("the payment of a customer", () => {
     expect(screen.getByText(/gilt bis zum 16\. Januar 2027 um 11:00 Uhr/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Kopieren" }));
     expect(await navigator.clipboard.readText()).toBe("https://checkout.stripe.example/first");
+    const opening = screen.getByRole("link", { name: "Link öffnen" });
+    expect(opening).toHaveAttribute("href", "https://checkout.stripe.example/first");
+    expect(opening).toHaveAttribute("target", "_blank");
     await user.click(make("Neuen Zahlungslink erzeugen"));
     expect(await screen.findByText("https://checkout.stripe.example/second")).toBeVisible();
     expect(screen.queryByText("https://checkout.stripe.example/first")).not.toBeInTheDocument();
+    expect(opening).toHaveAttribute("href", "https://checkout.stripe.example/second");
     expect(sent.map(({ route }) => route)).toEqual(
       Array(2).fill("POST /api/tenants/acme/checkout"),
     );

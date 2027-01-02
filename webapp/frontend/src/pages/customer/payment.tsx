@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { call } from "../../api/client";
 import type { Payment as PaymentView } from "../../api/schema";
 import { longDay, timeOf } from "../../lib/format";
-import { Button } from "../../ui/button";
+import { Button, buttonClass } from "../../ui/button";
 import { Copyable } from "../../ui/copy";
 import { Problem, Section } from "../../ui/layout";
 import { useCustomer } from "./customer";
@@ -73,14 +73,16 @@ export function Payment({ payment }: { payment: PaymentView }) {
       )}
       <Problem error={problemOf("checkout")} />
       {isOpen(payment) && (
-        <Button
-          className="self-start"
-          busy={running === "checkout"}
-          disabled={running !== undefined}
-          onClick={create}
-        >
-          {link ? "Neuen Zahlungslink erzeugen" : "Zahlungslink erzeugen"}
-        </Button>
+        <div className="flex flex-wrap gap-3">
+          {link && (
+            <a href={link.url} target="_blank" rel="noopener" className={buttonClass("dark")}>
+              Link öffnen
+            </a>
+          )}
+          <Button busy={running === "checkout"} disabled={running !== undefined} onClick={create}>
+            {link ? "Neuen Zahlungslink erzeugen" : "Zahlungslink erzeugen"}
+          </Button>
+        </div>
       )}
     </Section>
   );
